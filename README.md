@@ -8,6 +8,8 @@
 
 **🎬 סרטון הדגמה (3:38):** [media/ai-erp-demo.mp4](media/ai-erp-demo.mp4)
 
+**🤖 בוט שירות לקוחות בטלגרם:** [@ai_electronics_support_bot](https://t.me/ai_electronics_support_bot) (אפשר לנסות: מדיניות החזרות, משלוחים, מוצרים)
+
 > English summary at the bottom.
 
 ![דף התצוגה](screenshots/showcase.png)
@@ -99,7 +101,7 @@ flowchart LR
 | | | |
 |---|---|---|
 | ![בוט לקוחות](screenshots/telegram/customer-bot.png) | ![בוט מנהל](screenshots/telegram/manager-bot.png) | ![בוט נוכחות](screenshots/telegram/attendance-bot.png) |
-| לקוחות: תפריט, כרטיס חשבונית, PDF, תשובת סוכן | מנהל: דוחות בלחיצת כפתור | עובדים: כניסה, יציאה, שעות ושכר |
+| לקוחות: תפריט, כרטיס חשבונית, PDF, תשובת סוכן ([לנסות](https://t.me/ai_electronics_support_bot)) | מנהל: דוחות בלחיצת כפתור | עובדים: כניסה, יציאה, שעות ושכר |
 
 ### מליד ועד חשבונית
 
@@ -212,7 +214,7 @@ screenshots/ צילומי מסך
 
 - **Invoices:** a Postgres queue, atomic numbering with no gaps or duplicates, Hebrew PDFs on Google Drive, and an email to the customer.
 - **Leads:** duplicate check, then an AI cold email built from the product catalog (RAG), then an AI reply in the same thread when the lead answers.
-- **Telegram customer bot:** inline menus and one-time verification. The agent answers from Qdrant FAQ and product RAG, and asks the owner for approval on policy exceptions.
+- **Telegram customer bot** ([@ai_electronics_support_bot](https://t.me/ai_electronics_support_bot)): inline menus and one-time verification. The agent answers from Qdrant FAQ and product RAG, and asks the owner for approval on policy exceptions.
 - **Owner bot:** report buttons plus a morning briefing.
 - **Employee bot:** clock in/out, with payroll shown in the app.
 - **Error handling:** a global error workflow writes to an error log and sends Telegram alerts with throttling.
