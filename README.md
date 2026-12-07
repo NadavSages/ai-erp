@@ -1,3 +1,5 @@
+<div dir="rtl">
+
 # AI-ERP — איי.איי אלקטרוניקה
 
 מערכת ERP קטנה לחנות אלקטרוניקה, בנויה על **n8n** עם סוכני AI: חשבוניות, לידים, שירות לקוחות, דוחות לבעלים ושעון נוכחות. פרויקט גמר בקורס AI Automation של ג'ון ברייס.
@@ -22,6 +24,8 @@
 | **שגיאות** | Error Workflow גלובלי ← ErrorLog ב-Airtable + התראה בטלגרם (בלי הצפה: אותה שגיאה פעם ב-30 דק׳) |
 
 ## ארכיטקטורה
+
+<div dir="ltr">
 
 ```mermaid
 flowchart LR
@@ -76,6 +80,8 @@ flowchart LR
   WF00 --> TGM
   WF1 & WF8 & WF13 & WF2 --> AT
 ```
+
+</div>
 
 ## צילומי מסך
 
@@ -169,14 +175,20 @@ flowchart LR
 ## הרצה
 
 **האפליקציה:**
+<div dir="ltr">
+
 ```bash
 cd app && npm install && npm run dev
 ```
+
+</div>
 בדיקות: `npm test` (חישובי מע"מ, פריטים ושכר). Push ל-`main` מריץ בדיקות, build ופריסה ל-GitHub Pages ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
 
 **ה-workflows:** Import של קבצי `workflows/` ל-n8n, חיבור credentials (Airtable, OpenAI, Telegram ×3, Gmail, Google Drive, Postgres, Qdrant), החלפת ערכי `YOUR_...`, הרצת WF00b פעם אחת ואז WF6 ו-WF7.
 
 ## מבנה הריפו
+
+<div dir="ltr">
 
 ```
 app/         אפליקציית React + Vite + TypeScript (תצוגה, מערכת ניהול, חנות)
@@ -186,6 +198,11 @@ templates/   תבנית החשבונית
 sql/         טבלאות התור ב-Postgres
 screenshots/ צילומי מסך
 ```
+
+</div>
+
+
+</div>
 
 ---
 
