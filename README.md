@@ -86,7 +86,44 @@ flowchart LR
 | ![יומן שגיאות](screenshots/app-errors.png) | ![החנות](screenshots/shop.png) |
 | יומן שגיאות עם סימון "טופלה" | אתר החנות (קטלוג, הצעת מחיר, נגישות) |
 
-<!-- SCREENSHOTS_N8N: צילומי הקנבס של ה-workflows והשיחות בטלגרם יתווספו כאן -->
+### הבוטים בטלגרם
+
+| | | |
+|---|---|---|
+| ![בוט לקוחות](screenshots/telegram/customer-bot.png) | ![בוט מנהל](screenshots/telegram/manager-bot.png) | ![בוט נוכחות](screenshots/telegram/attendance-bot.png) |
+| לקוחות: תפריט, כרטיס חשבונית, PDF, תשובת סוכן | מנהל: דוחות בלחיצת כפתור | עובדים: כניסה, יציאה, שעות ושכר |
+
+### מליד ועד חשבונית
+
+| | | |
+|---|---|---|
+| ![מייל מכירות](screenshots/email-cold-sales.png) | ![דף תשלום](screenshots/payment-form.png) | ![חשבונית](screenshots/invoice-pdf.png) |
+| מייל קר שנכתב ע"י AI מהקטלוג | דף תשלום (דמו) | חשבונית מס/קבלה שהופקה ונשלחה |
+
+### ה-workflows ב-n8n
+
+| | |
+|---|---|
+| ![WF5 — בוט שירות לקוחות](screenshots/n8n/WF5-customer-bot.png) | ![WF16 — איתור לקוח](screenshots/n8n/WF16-customer-lookup.png) |
+| WF5 — בוט שירות לקוחות | WF16 — איתור לקוח |
+| ![WF9 — בוט מנהל](screenshots/n8n/WF9-manager-bot.png) | ![WF20 — שעון נוכחות](screenshots/n8n/WF20-attendance-bot.png) |
+| WF9 — בוט מנהל | WF20 — שעון נוכחות |
+| ![WF17 — תדריך בוקר](screenshots/n8n/WF17-morning-briefing.png) | ![WF00 — Error Workflow](screenshots/n8n/WF00-error-handler.png) |
+| WF17 — תדריך בוקר | WF00 — Error Workflow |
+| ![WF13 — API לאפליקציה](screenshots/n8n/WF13-app-api.png) | ![WF14 — תור חשבוניות](screenshots/n8n/WF14-invoice-queue.png) |
+| WF13 — API לאפליקציה | WF14 — תור חשבוניות |
+| ![WF8 — הפקת PDF ומייל](screenshots/n8n/WF8-invoice-document.png) | ![WF15 — תיקייה בדרייב](screenshots/n8n/WF15-drive-folder.png) |
+| WF8 — הפקת PDF ומייל | WF15 — תיקייה בדרייב |
+| ![WF19 — דף תשלום](screenshots/n8n/WF19-demo-checkout.png) | ![WF2 — קליטת לידים](screenshots/n8n/WF2-lead-intake.png) |
+| WF19 — דף תשלום | WF2 — קליטת לידים |
+| ![WF3 — מייל קר](screenshots/n8n/WF3-sales-cold-email.png) | ![WF4a — בדיקת תשובות](screenshots/n8n/WF4a-sales-check-replies.png) |
+| WF3 — מייל קר | WF4a — בדיקת תשובות |
+| ![WF4b — מענה AI](screenshots/n8n/WF4b-sales-ai-reply.png) | ![WF18 — טופס צרו קשר](screenshots/n8n/WF18-contact-form.png) |
+| WF4b — מענה AI | WF18 — טופס צרו קשר |
+| ![WF21 — לידים מהאתר](screenshots/n8n/WF21-shop-leads.png) | ![WF6 — FAQ ל-Qdrant](screenshots/n8n/WF6-faq-to-qdrant.png) |
+| WF21 — לידים מהאתר | WF6 — FAQ ל-Qdrant |
+| ![WF7 — מוצרים ל-Qdrant](screenshots/n8n/WF7-products-to-qdrant.png) | |
+| WF7 — מוצרים ל-Qdrant | |
 
 ## ה-Workflows
 
