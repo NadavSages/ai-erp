@@ -1,0 +1,554 @@
+{
+  "name": "WF17 — תדריך בוקר למנהל (טלגרם)",
+  "nodes": [
+    {
+      "id": "33d2d9df-4d49-4fda-b90b-0c0e6aceb59a",
+      "name": "Sticky Note a1573873",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        0
+      ],
+      "parameters": {
+        "content": "## WF17 — תדריך בוקר למנהל (א׳–ה׳ 08:00)\nאוסף נתונים ← מחשב מדדים ← GPT כותב תדריך קצר עם תובנה יזומה ← טלגרם לבעלים (בוט המנהל).\n- מכירות: מתחילת החודש מול אותה תקופה בחודש שעבר, 30 יום מול 30 הקודמים, המוצרים המובילים\n- כסף פתוח: חשבוניות מס שלא שולמו, הזמנות שמחכות לחשבונית\n- תור החשבוניות (Postgres), לידים חדשים, משימות פתוחות, שגיאות פתוחות (ErrorLog)\n5 פניות ל-Airtable בכל ריצה (~110 בחודש). המספרים מחושבים בקוד — המודל רק מנסח.\nתקלה במודל ← נשלח תקציר מספרים בלי ניסוח (התדריך לא הולך לאיבוד).",
+        "width": 620,
+        "height": 260
+      }
+    },
+    {
+      "id": "e2f965e3-6af9-4af4-9e45-3a55ecffd0cc",
+      "name": "כל בוקר א׳–ה׳ 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 0-4"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1f1bd558-6fbb-45c1-ad07-1137722eeace",
+      "name": "תור החשבוניות",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        480
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT count(*) FILTER (WHERE status IN ('pending','processing')) AS waiting,\n       count(*) FILTER (WHERE status = 'failed') AS failed,\n       count(*) FILTER (WHERE status = 'done' AND finished_at > now() - interval '1 day') AS done_24h\nFROM invoice_queue;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "14d41442-94b1-41ed-845b-bf3718490928",
+      "name": "חשבוניות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        480
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "InvoiceNumber",
+            "CustomerName",
+            "IssueDate",
+            "Total",
+            "Status",
+            "DocType",
+            "Paid"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "4beb26f0-c4e3-40a5-a09b-39349da1fadb",
+      "name": "הזמנות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        480
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblE8iVoHzBqEuZuW",
+          "cachedResultName": "Orders"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "OrderNumber",
+            "OrderDate",
+            "Status",
+            "Items",
+            "Amount",
+            "CustomerId"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "346e154e-671d-444b-947a-7f9ba06b5d7d",
+      "name": "לידים",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        480
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Name",
+            "Company",
+            "Status"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "9f37eae3-3258-44fb-aaf8-197eac566372",
+      "name": "משימות פתוחות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        480
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "filterByFormula": "{Status} = 'Open'",
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Title",
+            "Status"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "08c788c5-f8af-4f2f-b9fd-1a62a6614bff",
+      "name": "שגיאות פתוחות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        480
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblZnxXd72fNqovqk",
+          "cachedResultName": "ErrorLog"
+        },
+        "filterByFormula": "{Status} = 'Open'",
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Workflow",
+            "Node",
+            "Message"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "3131f59d-0b22-4beb-a9fb-065042b3457a",
+      "name": "חישוב מדדים",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Why Code: one pass over 6 sources with date windows (month-to-date vs same days last month, 30d vs previous 30d), top products from JSON items and receivables.\n// Native Filter/Summarize/Date nodes would need ~12 nodes for the same numbers. The LLM only phrases these numbers; it never calculates.\nconst rows = (name) => $(name).all().map((i) => Object.assign({ _created: i.json.createdTime }, i.json.fields || i.json));\nconst tz = 'Asia/Jerusalem';\nconst today = DateTime.now().setZone(tz).startOf('day');\nconst tomorrow = today.plus({ days: 1 });\nconst day = (s) => DateTime.fromISO(String(s || '').slice(0, 10), { zone: tz });\nconst money = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst sum = (arr, f) => money(arr.reduce((s, r) => s + Number(f(r) || 0), 0));\nconst pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);\nconst between = (s, from, to) => { const d = day(s); return d.isValid && d >= from && d < to; };\n\nconst orders = rows('הזמנות').filter((o) => o.OrderNumber);\nconst sold = orders.filter((o) => ['Paid', 'Invoiced'].includes(o.Status));\nconst monthStart = today.startOf('month');\nconst lastMonthStart = monthStart.minus({ months: 1 });\nconst lastMonthSameDay = lastMonthStart.plus({ days: today.day });\nconst mtd = sold.filter((o) => between(o.OrderDate, monthStart, tomorrow));\nconst lmtd = sold.filter((o) => between(o.OrderDate, lastMonthStart, lastMonthSameDay));\nconst last30 = sold.filter((o) => between(o.OrderDate, today.minus({ days: 29 }), tomorrow));\nconst prev30 = sold.filter((o) => between(o.OrderDate, today.minus({ days: 59 }), today.minus({ days: 29 })));\nconst qty = {};\nsold.filter((o) => between(o.OrderDate, today.minus({ days: 89 }), tomorrow)).forEach((o) => {\n  try { JSON.parse(o.Items || '[]').forEach((it) => { qty[it.name] = (qty[it.name] || 0) + Number(it.qty || 0); }); } catch (e) { /* bad Items JSON: skip this order */ }\n});\n\nconst invoices = rows('חשבוניות').filter((v) => v.InvoiceNumber);\nconst issued = invoices.filter((v) => ['Issued', 'Validated'].includes(v.Status));\nconst unpaid = issued.filter((v) => v.DocType !== 'TaxInvoiceReceipt' && !v.Paid);\nconst yesterday = today.minus({ days: 1 });\nconst leads = rows('לידים').filter((l) => l.Name);\nconst newLeads = leads.filter((l) => l._created && DateTime.fromISO(l._created).setZone(tz) >= yesterday);\nconst byStatus = leads.reduce((m, l) => { m[l.Status || 'ללא'] = (m[l.Status || 'ללא'] || 0) + 1; return m; }, {});\nconst tasks = rows('משימות פתוחות').filter((t) => t.Title);\nconst errors = rows('שגיאות פתוחות').filter((e) => e.Message || e.Workflow);\nconst q = $('תור החשבוניות').first().json;\n\nreturn [{ json: {\n  date: today.setLocale('he').toFormat('cccc, dd/MM/yyyy'),\n  sales: {\n    note: 'Order amounts before VAT, orders with status Paid/Invoiced, by OrderDate',\n    monthToDate: sum(mtd, (o) => o.Amount), monthToDateOrders: mtd.length,\n    sameDaysLastMonth: sum(lmtd, (o) => o.Amount), sameDaysLastMonthOrders: lmtd.length,\n    changeVsLastMonthPct: pct(sum(mtd, (o) => o.Amount), sum(lmtd, (o) => o.Amount)),\n    last30Days: sum(last30, (o) => o.Amount), previous30Days: sum(prev30, (o) => o.Amount),\n    change30dPct: pct(sum(last30, (o) => o.Amount), sum(prev30, (o) => o.Amount)),\n    topProducts90d: Object.entries(qty).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, units]) => ({ name, units })),\n    cancelledOrders30d: orders.filter((o) => o.Status === 'Cancelled' && between(o.OrderDate, today.minus({ days: 29 }), tomorrow)).length,\n  },\n  invoices: {\n    issuedYesterday: issued.filter((v) => between(v.IssueDate, yesterday, today)).length,\n    issuedThisMonthTotalInclVat: sum(issued.filter((v) => between(v.IssueDate, monthStart, tomorrow)), (v) => v.Total),\n    unpaidCount: unpaid.length, unpaidTotalInclVat: sum(unpaid, (v) => v.Total),\n    unpaidList: unpaid.slice(0, 5).map((v) => v.InvoiceNumber + ' ' + (v.CustomerName || '') + ' ₪' + money(v.Total)),\n    inError: invoices.filter((v) => v.Status === 'Error').length,\n    ordersWaitingForInvoice: orders.filter((o) => o.Status === 'New').map((o) => o.OrderNumber),\n    queue: { waiting: Number(q.waiting || 0), failed: Number(q.failed || 0), done24h: Number(q.done_24h || 0) },\n  },\n  leads: { newSinceYesterday: newLeads.map((l) => l.Name + (l.Company ? ' (' + l.Company + ')' : '')), byStatus },\n  tasks: { open: tasks.length, top: tasks.slice(0, 5).map((t) => t.Title) },\n  errors: { open: errors.length, latest: errors.slice(-3).map((e) => (e.Workflow || '') + ': ' + String(e.Message || '').slice(0, 120)) },\n} }];"
+      }
+    },
+    {
+      "id": "24231dbd-67be-4a4a-9731-07bd92c74874",
+      "name": "ניסוח התדריך (GPT)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1760,
+        480
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=נתוני הבוקר (JSON):\n{{ JSON.stringify($json, null, 1) }}",
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "את/ה האנליסט/ית של איי.איי אלקטרוניקה. כתוב/כתבי לבעל העסק תדריך בוקר קצר בעברית לטלגרם.\nמבנה:\n1. שורת פתיחה עם היום והתאריך (שדה date).\n2. \"התובנה של היום\": משפט-שניים עם הדבר הכי חשוב שהבעלים צריך לדעת, גם אם לא שאל. חפש קשרים: ירידה/עלייה במכירות ומה עשוי להסביר אותה (מוצר מוביל, ביטולים), כסף פתוח שכדאי לגבות, חשבוניות בשגיאה או בתור שנכשל לצד שגיאות פתוחות באוטומציות (\"חסרה חשבונית כי הייתה שגיאה\").\n3. עד 6 נקודות קצרות: מכירות (מתחילת החודש מול אותה תקופה בחודש שעבר, באחוזים), חשבוניות וכסף פתוח, לידים חדשים, משימות פתוחות, שגיאות פתוחות.\n4. שורת סיום עם פעולה אחת מומלצת להיום.\nכללים: כל מספר בדיוק מה-JSON — אל תחשב ואל תעגל אחרת, אל תמציא. סכומים עם ₪ ופסיקים. אם ערך הוא 0 או רשימה ריקה — אמור זאת בקצרה או דלג. סכומי המכירות הם לפני מע\"מ; סכומי החשבוניות כוללים מע\"מ — ציין זאת. טקסט רגיל, בלי Markdown, עד 900 תווים. אפשר אימוג'י אחד בכל נקודה."
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "07a95190-b9c6-49eb-b1cf-861866146e48",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1760,
+        680
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "22ca7e1c-7001-460e-8f77-00351c9dc5d2",
+      "name": "תקלה במודל — תקציר מספרים",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        580
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "text": "=☀️ תדריך בוקר ({{ $('חישוב מדדים').first().json.date }}) — גרסה מקוצרת, הניסוח האוטומטי נכשל.\nמכירות מתחילת החודש: ₪{{ $('חישוב מדדים').first().json.sales.monthToDate.toLocaleString('en-US') }} (לפני מע\"מ)\nחשבוניות פתוחות לגבייה: {{ $('חישוב מדדים').first().json.invoices.unpaidCount }} (₪{{ $('חישוב מדדים').first().json.invoices.unpaidTotalInclVat.toLocaleString('en-US') }})\nלידים חדשים: {{ $('חישוב מדדים').first().json.leads.newSinceYesterday.length }} | משימות פתוחות: {{ $('חישוב מדדים').first().json.tasks.open }} | שגיאות פתוחות: {{ $('חישוב מדדים').first().json.errors.open }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "webhookId": "a6e4d98d-e996-42c6-8fad-d9736cb3962d",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "74d389ed-5f44-40fe-a344-7d98c32dbd49",
+      "name": "הרצה ידנית",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        580
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "dfb1d246-8cd0-41ee-ab9e-da949606b6e6",
+      "name": "שליחת התדריך לבעלים",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        400
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "webhookId": "5f2b43ac-fb0c-426e-ae33-68fdb135ac90",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "כל בוקר א׳–ה׳ 08:00": {
+      "main": [
+        [
+          {
+            "node": "תור החשבוניות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תור החשבוניות": {
+      "main": [
+        [
+          {
+            "node": "חשבוניות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבוניות": {
+      "main": [
+        [
+          {
+            "node": "הזמנות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הזמנות": {
+      "main": [
+        [
+          {
+            "node": "לידים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "לידים": {
+      "main": [
+        [
+          {
+            "node": "משימות פתוחות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "משימות פתוחות": {
+      "main": [
+        [
+          {
+            "node": "שגיאות פתוחות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "שגיאות פתוחות": {
+      "main": [
+        [
+          {
+            "node": "חישוב מדדים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חישוב מדדים": {
+      "main": [
+        [
+          {
+            "node": "ניסוח התדריך (GPT)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ניסוח התדריך (GPT)": {
+      "main": [
+        [
+          {
+            "node": "שליחת התדריך לבעלים",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תקלה במודל — תקציר מספרים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ניסוח התדריך (GPT)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הרצה ידנית": {
+      "main": [
+        [
+          {
+            "node": "תור החשבוניות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem"
+  },
+  "pinData": {}
+}

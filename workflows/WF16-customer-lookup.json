@@ -1,0 +1,477 @@
+{
+  "name": "WF16 — איתור לקוח, הזמנות וחשבוניות (כלי לסוכן)",
+  "nodes": [
+    {
+      "id": "142c7e32-5702-4c7a-8853-9fba4159c810",
+      "name": "Sticky Note f03d2a61",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        40
+      ],
+      "parameters": {
+        "content": "## WF16 — איתור לקוח, הזמנות וחשבוניות (כלי לסוכן השירות)\nנקרא מ-WF5 (סוכן ה-AI וכפתורי התפריט).\n1. מחפש לקוח לפי מייל — או, כשאין מייל, לפי ה-Chat ID שכבר קושר אליו\n2. אימות: 4 הספרות האחרונות של הטלפון, או Chat ID מקושר (מועבר מ-WF5 ישירות מהטריגר, לא מה-AI)\n3. אימות ראשון מקשר את הצ'אט ללקוח (אימות פעם אחת)\n4. מחזיר הזמנות (סה\"כ כולל מע\"מ מהפריטים, ימים מאז ההזמנה) וחשבוניות\nבכשל אימות: אותה תשובה בלי לגלות אם המייל או הטלפון שגוי.",
+        "width": 520,
+        "height": 240
+      }
+    },
+    {
+      "id": "6ed36ac6-62a9-4de8-9dc8-0c3c121a165b",
+      "name": "נקרא מהסוכן (מייל + 4 ספרות)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "phoneLast4",
+              "type": "string"
+            },
+            {
+              "name": "chatId",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ebd4ede6-4d7b-4401-9e9a-6eacadd6a5f9",
+      "name": "איתור לקוח לפי מייל",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblNkjIDUKkwHmyzH",
+          "cachedResultName": "Customers"
+        },
+        "filterByFormula": "={{ (e => e ? \"LOWER({Email}) = '\" + e + \"'\" : \"{TelegramChatId} = '\" + (String($json.chatId ?? '').replace(/[^0-9-]/g, '') || 'none') + \"'\")(String($json.email ?? '').trim().toLowerCase().replace(/[^a-z0-9@._+-]/g, '')) }}",
+        "returnAll": false,
+        "limit": 1,
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "99134919-f727-47ee-ab11-ae2cd7dc4416",
+      "name": "לקוח מאומת?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.fields || $json).CustomerId ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "leftValue": "={{ (c => { const inp = $('נקרא מהסוכן (מייל + 4 ספרות)').first().json; const chat = String(inp.chatId ?? '').replace(/[^0-9-]/g, ''); const last4 = String(inp.phoneLast4 ?? '').replace(/\\D/g, '').slice(-4); const byPhone = last4.length === 4 && String(c.Phone ?? '').replace(/\\D/g, '').slice(-4) === last4; const byChat = !String(inp.email ?? '').trim() && chat !== '' && String(c.TelegramChatId ?? '') === chat; return byPhone || byChat; })($json.fields || $json) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4fa97b35-50ad-4dca-a8e9-2fc27d4382cd",
+      "name": "הזמנות הלקוח",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblE8iVoHzBqEuZuW",
+          "cachedResultName": "Orders"
+        },
+        "filterByFormula": "={CustomerId} = '{{ String(($json.fields || $json).CustomerId).replace(/[^A-Za-z0-9-]/g, '') }}'",
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "OrderNumber",
+            "OrderDate",
+            "Status",
+            "Items",
+            "Amount"
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "1d73a9d6-5ad2-4f32-9bd1-25f21f4b3d3e",
+      "name": "חשבוניות הלקוח",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "filterByFormula": "=AND({CustomerId} = '{{ String(($('איתור לקוח לפי מייל').first().json.fields || $('איתור לקוח לפי מייל').first().json).CustomerId).replace(/[^A-Za-z0-9-]/g, '') }}', OR({Status} = 'Issued', {Status} = 'Validated', {Status} = 'Queued'))",
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "InvoiceNumber",
+            "IssueDate",
+            "DocType",
+            "Total",
+            "Status",
+            "OrderNumber",
+            "PdfUrl"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "794d11b9-9864-427f-b33d-3afa2f9acb0c",
+      "name": "תשובה — לקוח, הזמנות וחשבוניות",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        320
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ found: true, today: $today.toFormat('yyyy-MM-dd'), customer: (c => ({ name: c.Name, customerId: c.CustomerId, city: c.City }))($('איתור לקוח לפי מייל').first().json.fields || $('איתור לקוח לפי מייל').first().json), orders: $('הזמנות הלקוח').all().map(i => i.json.fields || i.json).filter(o => o.OrderNumber).sort((a, b) => String(b.OrderDate).localeCompare(String(a.OrderDate))).map(o => { let it = []; try { it = JSON.parse(o.Items || '[]'); } catch (e) {} const gross = Math.round(it.reduce((s, x) => s + Number(x.qty || 0) * Number(x.price || 0), 0) * 100) / 100; return { orderNumber: o.OrderNumber, orderDate: o.OrderDate, daysSinceOrder: Math.floor($today.diff(DateTime.fromISO(o.OrderDate), 'days').days), status: o.Status, items: it.length ? it.map(x => x.qty + ' x ' + x.name).join(', ') : String(o.Items || ''), totalInclVat: gross || Math.round(Number(o.Amount || 0) * 118) / 100 }; }), invoices: $('חשבוניות הלקוח').all().map(i => i.json.fields || i.json).filter(v => v.InvoiceNumber).sort((a, b) => String(b.InvoiceNumber).localeCompare(String(a.InvoiceNumber))).map(v => ({ invoiceNumber: v.InvoiceNumber, issueDate: v.IssueDate, type: v.DocType === 'TaxInvoiceReceipt' ? 'חשבונית מס/קבלה' : 'חשבונית מס', total: v.Total, orderNumber: v.OrderNumber || null, status: v.Status, pdfFileId: (String(v.PdfUrl || '').match(/\\/d\\/([\\w-]+)/) || [])[1] || '' })) }) }}",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "08b69f27-0d5b-4f13-a729-008d9304e6a2",
+      "name": "תשובה — לא אומת",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        560
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{ \"found\": false, \"message\": \"לא נמצא לקוח שהמייל ו-4 הספרות האחרונות של הטלפון שלו תואמים. בקש מהלקוח לבדוק את הפרטים; אל תגלה איזה מהם שגוי.\" }",
+        "options": {}
+      }
+    },
+    {
+      "id": "caca653f-c614-4b3c-bee5-f09eb9f70745",
+      "name": "בדיקה ידנית",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        760
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5160e22d-0854-4e18-9b76-cfc5e3324081",
+      "name": "הרצת הכלי ללקוח לדוגמה (CUST-103)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        760
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "etu1lKH8I4PdgLbR",
+          "cachedResultName": "WF16"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "nadavstudent1+cust103@gmail.com",
+            "phoneLast4": "6789"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phoneLast4",
+              "displayName": "phoneLast4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "בדיקה: מייל + 4 ספרות נכונים של CUST-103. לשינוי הבדיקה ערכו את הערכים כאן."
+    },
+    {
+      "id": "2fe21bcc-1c11-48ba-8a8c-a86ffd004145",
+      "name": "קישור צ'אט הטלגרם ללקוח",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        180
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblNkjIDUKkwHmyzH",
+          "cachedResultName": "Customers"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.id }}",
+            "TelegramChatId": "={{ String($('נקרא מהסוכן (מייל + 4 ספרות)').first().json.chatId ?? '').replace(/[^0-9-]/g, '') || (($json.fields || $json).TelegramChatId ?? '') }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "TelegramChatId",
+              "displayName": "TelegramChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "נקרא מהסוכן (מייל + 4 ספרות)": {
+      "main": [
+        [
+          {
+            "node": "איתור לקוח לפי מייל",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "איתור לקוח לפי מייל": {
+      "main": [
+        [
+          {
+            "node": "לקוח מאומת?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "לקוח מאומת?": {
+      "main": [
+        [
+          {
+            "node": "קישור צ'אט הטלגרם ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — לא אומת",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הזמנות הלקוח": {
+      "main": [
+        [
+          {
+            "node": "חשבוניות הלקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבוניות הלקוח": {
+      "main": [
+        [
+          {
+            "node": "תשובה — לקוח, הזמנות וחשבוניות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "בדיקה ידנית": {
+      "main": [
+        [
+          {
+            "node": "הרצת הכלי ללקוח לדוגמה (CUST-103)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "קישור צ'אט הטלגרם ללקוח": {
+      "main": [
+        [
+          {
+            "node": "הזמנות הלקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}

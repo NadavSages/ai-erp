@@ -1,0 +1,834 @@
+{
+  "name": "WF19 — דף תשלום (דמו) → הזמנה וחשבונית",
+  "nodes": [
+    {
+      "id": "b623fc0b-3451-4da5-a4a3-40de0b1f4341",
+      "name": "Sticky Note deeae4cf",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        0
+      ],
+      "parameters": {
+        "content": "## WF19 — דף תשלום (דמו) → הזמנה → חשבונית מס/קבלה\nקישור התשלום שסוכן המכירות (WF4b) שולח: `/form/ai-erp-pay?product=<שם מוצר>`.\n**דמו בלבד:** אין שדות כרטיס ולא נגבה כסף — \"אישור תשלום\" מדמה תשלום שהצליח.\n1. המחיר נלקח מטבלת Products (לא מה-URL) — אי אפשר לשנות מחיר בקישור\n2. לקוח קיים לפי מייל, אחרת נוצר CUST חדש\n3. הזמנה Paid + חשבונית מס/קבלה לתור (WF14 מפיק, WF8 שולח PDF במייל)",
+        "width": 600,
+        "height": 260
+      }
+    },
+    {
+      "id": "45ff4274-de9f-4f00-82a6-a31f7501d847",
+      "name": "דף תשלום (דמו)",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "formTitle": "איי.איי אלקטרוניקה — תשלום",
+        "formDescription": "דף תשלום לדמו של פרויקט — לא נגבה כסף ואין צורך בפרטי כרטיס. אחרי האישור תישלח אליכם חשבונית מס/קבלה במייל.",
+        "formFields": {
+          "values": [
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "product"
+            },
+            {
+              "fieldLabel": "שם מלא",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "מייל",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "טלפון",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "כמות",
+              "fieldType": "number",
+              "defaultValue": "1",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-erp-pay",
+          "buttonLabel": "אישור תשלום (דמו)",
+          "ignoreBots": true
+        }
+      },
+      "webhookId": "9f61cb5c-88eb-4824-b9c1-08480e8e054a"
+    },
+    {
+      "id": "47a224e2-ebf0-46c3-9c47-b2bdc933919d",
+      "name": "מוצר לפי שם",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblHm429K6BmDL2xV",
+          "cachedResultName": "Products"
+        },
+        "filterByFormula": "={Name} = '{{ String($json.product ?? '').trim().slice(0, 120).replace(/\\\\/g, '').replace(/'/g, \"\\\\'\") }}'",
+        "returnAll": false,
+        "limit": 1,
+        "options": {
+          "fields": [
+            "Name",
+            "Price",
+            "InStock"
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "a0d448e4-1031-4906-9a4a-b7a773e75846",
+      "name": "מוצר קיים?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ Number(($json.fields || $json).Price ?? 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "83a5c686-86db-4621-986e-a04e97e63ebd",
+      "name": "כל הלקוחות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblNkjIDUKkwHmyzH",
+          "cachedResultName": "Customers"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "CustomerId",
+            "Email"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "ca014688-0c1d-403b-b401-046716fa7030",
+      "name": "כל ההזמנות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblE8iVoHzBqEuZuW",
+          "cachedResultName": "Orders"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "OrderNumber"
+          ]
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "650ca312-9c0f-4f69-b3dd-320d8d06bdb7",
+      "name": "חישוב לקוח, מספר הזמנה וסכום",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        320
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "email",
+              "type": "string",
+              "value": "={{ String($('דף תשלום (דמו)').first().json['מייל'] ?? '').trim().toLowerCase() }}"
+            },
+            {
+              "id": "a2",
+              "name": "existingCustomerId",
+              "type": "string",
+              "value": "={{ ($('כל הלקוחות').all().map(i => i.json.fields || i.json).find(c => String(c.Email ?? '').trim().toLowerCase() === String($('דף תשלום (דמו)').first().json['מייל'] ?? '').trim().toLowerCase()) || {}).CustomerId ?? '' }}"
+            },
+            {
+              "id": "a3",
+              "name": "newCustomerId",
+              "type": "string",
+              "value": "={{ 'CUST-' + String(Math.max(100, ...$('כל הלקוחות').all().map(i => Number(String((i.json.fields || i.json).CustomerId ?? '').replace(/\\D/g, '')) || 0)) + 1) }}"
+            },
+            {
+              "id": "a4",
+              "name": "orderNumber",
+              "type": "string",
+              "value": "={{ 'ORD-' + String(Math.max(0, ...$('כל ההזמנות').all().map(i => Number(String((i.json.fields || i.json).OrderNumber ?? '').replace(/\\D/g, '')) || 0)) + 1).padStart(4, '0') }}"
+            },
+            {
+              "id": "a5",
+              "name": "qty",
+              "type": "number",
+              "value": "={{ Math.min(20, Math.max(1, Math.floor(Number($('דף תשלום (דמו)').first().json['כמות']) || 1))) }}"
+            },
+            {
+              "id": "a6",
+              "name": "productName",
+              "type": "string",
+              "value": "={{ ($('מוצר לפי שם').first().json.fields || $('מוצר לפי שם').first().json).Name }}"
+            },
+            {
+              "id": "a7",
+              "name": "price",
+              "type": "number",
+              "value": "={{ Number(($('מוצר לפי שם').first().json.fields || $('מוצר לפי שם').first().json).Price) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8032a471-7b7b-43f7-b315-13dd33434881",
+      "name": "לקוח חדש?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.existingCustomerId }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9c5fd35a-41a4-412e-a823-8ca155b9f4a4",
+      "name": "יצירת לקוח",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblNkjIDUKkwHmyzH",
+          "cachedResultName": "Customers"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "CustomerId": "={{ $('חישוב לקוח, מספר הזמנה וסכום').first().json.newCustomerId }}",
+            "Name": "={{ String($('דף תשלום (דמו)').first().json['שם מלא'] ?? '').trim() }}",
+            "Email": "={{ $('חישוב לקוח, מספר הזמנה וסכום').first().json.email }}",
+            "Phone": "={{ String($('דף תשלום (דמו)').first().json['טלפון'] ?? '').trim() }}"
+          },
+          "schema": [
+            {
+              "id": "CustomerId",
+              "displayName": "CustomerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "24fe31cd-273f-4440-9d9e-0dc214e189c4",
+      "name": "יצירת הזמנה (Paid)",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblE8iVoHzBqEuZuW",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "OrderNumber": "={{ $('חישוב לקוח, מספר הזמנה וסכום').first().json.orderNumber }}",
+            "CustomerId": "={{ $('חישוב לקוח, מספר הזמנה וסכום').first().json.existingCustomerId || $('חישוב לקוח, מספר הזמנה וסכום').first().json.newCustomerId }}",
+            "Items": "={{ JSON.stringify([{ name: $('חישוב לקוח, מספר הזמנה וסכום').first().json.productName, qty: $('חישוב לקוח, מספר הזמנה וסכום').first().json.qty, price: $('חישוב לקוח, מספר הזמנה וסכום').first().json.price }]) }}",
+            "Amount": "={{ (() => { const qty = $('חישוב לקוח, מספר הזמנה וסכום').first().json.qty, price = $('חישוב לקוח, מספר הזמנה וסכום').first().json.price; const g = Math.round(qty * price * 100) / 100; return Math.round((g - Math.round(g * 18 / 118 * 100) / 100) * 100) / 100; })() }}",
+            "Status": "Paid",
+            "OrderDate": "={{ $now.setZone('Asia/Jerusalem').toFormat('yyyy-MM-dd') }}"
+          },
+          "schema": [
+            {
+              "id": "OrderNumber",
+              "displayName": "OrderNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CustomerId",
+              "displayName": "CustomerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items",
+              "displayName": "Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OrderDate",
+              "displayName": "OrderDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "84015b96-11fe-498a-9567-6f49c0994564",
+      "name": "טיוטת חשבונית מס/קבלה",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "CustomerId": "={{ $json.fields.CustomerId }}",
+            "Items": "={{ $json.fields.Items }}",
+            "Amount": "={{ $json.fields.Amount }}",
+            "IssueDate": "={{ $now.setZone('Asia/Jerusalem').toFormat('yyyy-MM-dd') }}",
+            "DocType": "TaxInvoiceReceipt",
+            "Paid": true,
+            "OrderNumber": "={{ $json.fields.OrderNumber }}",
+            "Status": "Queued"
+          },
+          "schema": [
+            {
+              "id": "CustomerId",
+              "displayName": "CustomerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items",
+              "displayName": "Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "IssueDate",
+              "displayName": "IssueDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DocType",
+              "displayName": "DocType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Paid",
+              "displayName": "Paid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OrderNumber",
+              "displayName": "OrderNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "e56c4ed0-bff3-4673-b8ad-f08445a50de5",
+      "name": "הכנסה לתור החשבוניות",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO invoice_queue (airtable_id, payload) VALUES ($1, $2::jsonb) RETURNING id AS queue_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.id, JSON.stringify({ CustomerId: $json.fields.CustomerId, Items: $json.fields.Items, IssueDate: $json.fields.IssueDate, DocType: 'TaxInvoiceReceipt', OrderNumber: $json.fields.OrderNumber, OrderId: $('יצירת הזמנה (Paid)').first().json.id })] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "5d0c0e45-2f54-4f43-ab25-dc2e2c32bc9b",
+      "name": "דף — התשלום אושר",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        2420,
+        320
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "התשלום אושר (דמו) — תודה!",
+        "completionMessage": "={{ 'הזמנה ' + $('חישוב לקוח, מספר הזמנה וסכום').first().json.orderNumber + ' נקלטה. חשבונית מס/קבלה תישלח למייל תוך דקה-שתיים.' }}",
+        "options": {}
+      },
+      "webhookId": "8e555ee4-e4df-4a4d-bdbc-0f92e726b966"
+    },
+    {
+      "id": "a728f873-db8e-4054-9127-d2f616996df9",
+      "name": "דף — מוצר לא נמצא",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        660,
+        600
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "הקישור לא תקין",
+        "completionMessage": "לא מצאנו את המוצר שבקישור. השיבו למייל שקיבלתם ונשלח קישור חדש.",
+        "options": {}
+      },
+      "webhookId": "88123b0e-8025-4a1a-b648-31af5e760595"
+    }
+  ],
+  "connections": {
+    "דף תשלום (דמו)": {
+      "main": [
+        [
+          {
+            "node": "מוצר לפי שם",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מוצר לפי שם": {
+      "main": [
+        [
+          {
+            "node": "מוצר קיים?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מוצר קיים?": {
+      "main": [
+        [
+          {
+            "node": "כל הלקוחות",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "דף — מוצר לא נמצא",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "כל הלקוחות": {
+      "main": [
+        [
+          {
+            "node": "כל ההזמנות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "כל ההזמנות": {
+      "main": [
+        [
+          {
+            "node": "חישוב לקוח, מספר הזמנה וסכום",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חישוב לקוח, מספר הזמנה וסכום": {
+      "main": [
+        [
+          {
+            "node": "לקוח חדש?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "לקוח חדש?": {
+      "main": [
+        [
+          {
+            "node": "יצירת לקוח",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "יצירת הזמנה (Paid)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יצירת לקוח": {
+      "main": [
+        [
+          {
+            "node": "יצירת הזמנה (Paid)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יצירת הזמנה (Paid)": {
+      "main": [
+        [
+          {
+            "node": "טיוטת חשבונית מס/קבלה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "טיוטת חשבונית מס/קבלה": {
+      "main": [
+        [
+          {
+            "node": "הכנסה לתור החשבוניות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הכנסה לתור החשבוניות": {
+      "main": [
+        [
+          {
+            "node": "דף — התשלום אושר",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem"
+  },
+  "pinData": {}
+}

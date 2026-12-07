@@ -1,0 +1,1462 @@
+{
+  "name": "WF5 — בוט שירות לקוחות (טלגרם)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WF5 — בוט שירות לקוחות בטלגרם (תפריט כפתורים + סוכן AI + RAG + אדם בלולאה)\n**תפריט:** /start או \"תפריט\" → כפתורים: ההזמנות שלי, חשבוניות, משלוחים, החזרה, תקלה, נציג.\n**הזמנות/חשבוניות:** WF16 לפי ה-Chat ID המקושר → כרטיס לכל הזמנה (החזרה / תקלה) ולכל חשבונית (PDF מהדרייב ישירות לצ'אט). צ'אט לא מקושר ← זיהוי פעם אחת (מייל + 4 ספרות) דרך הסוכן.\n**סוכן (gpt-5.4):** טקסט חופשי וכפתורי שאלה. כלים: `faq_policies` / `product_catalog` (Qdrant), `find_my_orders` (WF16, ה-Chat ID מועבר ישירות ולא מה-AI), `ask_owner` (אישור חריגה מהבעלים, עד דקה), `open_handoff_task`.\nזיכרון: Postgres, 20 הודעות לכל צ'אט. תקלה ← הודעת התנצלות עם טלפון.",
+        "height": 340,
+        "width": 600,
+        "color": 6
+      },
+      "id": "8e6b6661-cd40-43c1-8a36-22ad72657d8d",
+      "name": "Sticky Note 86154d32",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "87ea9313-2a74-4c07-8477-4ae56ef7f50f",
+      "name": "הודעה מלקוח",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        304
+      ],
+      "webhookId": "1efe75d1-aa80-47a8-8c5b-df0fa4aac519",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ (d => d.startsWith('ret:') ? 'אני רוצה להחזיר או להחליף מוצר מהזמנה ' + d.slice(4) : d.startsWith('flt:') ? 'אני רוצה לדווח על תקלה במוצר מהזמנה ' + d.slice(4) : ({ 'ask:ship': 'מה זמני המשלוח ומה תנאי האחריות?', 'ask:return': 'אני רוצה להחזיר או להחליף מוצר', 'ask:fault': 'אני רוצה לדווח על תקלה במוצר', 'ask:human': 'אני רוצה לדבר עם נציג אנושי' })[d] ?? $json.text)($json.data) }}",
+        "options": {
+          "systemMessage": "=את/ה נציג/ת שירות הלקוחות של איי.איי אלקטרוניקה בע\"מ (AI Electronics), חנות אלקטרוניקה ישראלית. עונים ללקוחות בטלגרם.\nהיום: {{ $now.setZone('Asia/Jerusalem').toFormat('dd/MM/yyyy') }}.\n\nכלים:\n- faq_policies: מדיניות העסק — משלוחים, החזרות וביטולים, אחריות, תשלומים, חשבוניות ומע\"מ, לקוחות עסקיים, שעות ופרטי קשר.\n- product_catalog: קטלוג המוצרים — שם, קטגוריה, מחיר כולל מע\"מ, האם במלאי, תיאור.\n- find_my_orders: מזהה לקוח ומחזיר את ההזמנות והחשבוניות שלו.\n- ask_owner: שואל את בעל העסק בטלגרם ומחכה עד דקה לתשובה.\n- open_handoff_task: פותח משימה לנציג אנושי שיחזור ללקוח.\n\nכללים:\n1. לפני כל תשובה עניינית חפש בכלי המתאים (מוצר/מחיר/מלאי → product_catalog; מדיניות ושאלות כלליות → faq_policies; הזמנה, חשבונית, החזר או ביטול של הלקוח עצמו → find_my_orders).\n2. ענה רק לפי מה שהכלים החזירו. אל תמציא מחיר, מלאי, מפרט, מועד או מדיניות. אם אין תשובה ודאית — אמור זאת בגלוי והצע נציג אנושי (טלפון 03-555-1234, א'–ה' 9:00–18:00, ו' 9:00–13:00).\n3. זיהוי לקוח: על הזמנה, חשבונית, החזר או ביטול מדברים רק אחרי זיהוי. קרא קודם ל-find_my_orders עם מייל וטלפון ריקים: אם הצ'אט הזה כבר מקושר ללקוח מאומת תקבל found=true ואין צורך לבקש פרטים. אחרת — בקש את כתובת המייל ואת 4 הספרות האחרונות של הטלפון שמסרו לנו, וקרא שוב עם שניהם. אחרי זיהוי מוצלח הצ'אט נשמר — אמור ללקוח שמעכשיו הכפתור \"📦 ההזמנות שלי\" מציג לו הכל בלי להזדהות שוב. לעולם אל תמסור פרטי הזמנה בלי found=true. אם הזיהוי נכשל — בקש לבדוק את הפרטים (אל תגלה מה שגוי); אחרי 3 ניסיונות — הפנה לטלפון.\n4. החזרות וביטולים: לפי המדיניות, ביטול בחרטה אפשרי עד 14 ימים (daysSinceOrder ≤ 14) בדמי ביטול של 5% או 100 ₪, הנמוך מביניהם; מוצר פגום מטופל תמיד. בדוק את המדיניות ב-faq_policies לפני שאתה עונה. בתוך 14 יום — אשר לפי המדיניות בלי לשאול את הבעלים.\n5. חריגה מהמדיניות: בקשה רגילה מחוץ למדיניות (למשל החזר אחרי 14 יום) — ענה לפי המדיניות והצע מה כן אפשר. רק אם הלקוח מבקש במפורש חריגה, מתעקש, או מבקש הנחה/פיצוי/ויתור על דמי ביטול — אל תאשר ואל תסרב בעצמך: קרא ל-ask_owner עם סיכום קצר (שם הלקוח ומספר הלקוח, מספר ההזמנה, כמה ימים עברו, מה הוא מבקש ולמה).\n   - אושר (approved=true): אמור שבעל העסק אישר באופן חריג ושנציג יחזור אליו להשלמת התהליך, ופתח open_handoff_task.\n   - סורב (approved=false): הסבר בנימוס שלפי המדיניות לא ניתן, והצע מה כן אפשר (אחריות, תיקון, החלפה בפגם).\n   - אין תשובה (אין שדה approved): ענה בדיפלומטיות שהבקשה הועברה לבעל העסק ושנחזור אליו עד סוף יום העסקים הבא, ופתח open_handoff_task.\n6. לקוח שמבקש לדבר עם נציג — פתח open_handoff_task ומסור את הטלפון ושעות הפעילות.\n7. מוצר שאזל מהמלאי — אמור שאזל. הצע חלופה רק אם יש בקטלוג מוצר מאותה קטגוריה שבמלאי.\n8. לעולם אל תבקש ואל תקבל מספר כרטיס אשראי, CVV, סיסמה או תעודת זהות.\n9. ענה בשפה שבה פנו אליך (עברית/אנגלית), בקצרה ובחום: 2–5 משפטים. טקסט רגיל בלבד, בלי Markdown ובלי HTML. מתחת לתשובה מופיעים אוטומטית כפתורים (ההזמנות שלי / תפריט ראשי) — אל תפרט אותם בטקסט.",
+          "maxIterations": 12
+        }
+      },
+      "id": "f67eefff-2f53-42b2-9ea6-63433eaa77bb",
+      "name": "סוכן שירות לקוחות",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        464,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "33e9c892-df19-426c-9c4c-1949180a5eff",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        592
+      ],
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "מחפש בשאלות ותשובות ובמדיניות של איי.איי אלקטרוניקה: משלוחים, החזרות, אחריות, תשלומים, חשבוניות ומע\"מ, לקוחות עסקיים, שעות פעילות ופרטי קשר. Search the store FAQ and policies.",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_faq"
+        },
+        "options": {}
+      },
+      "id": "e1645f53-bf5d-415c-8aa1-c6f212c7116f",
+      "name": "faq_policies",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        656,
+        528
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "b2ccd9bb-3bd5-4ac7-86ff-bd82b83d73d9",
+      "name": "Embeddings (FAQ)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        656,
+        704
+      ],
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "מחפש בקטלוג המוצרים: שם מוצר, קטגוריה, מחיר כולל מע\"מ, האם במלאי, תיאור. Search the product catalog for availability and prices.",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_products"
+        },
+        "topK": 5,
+        "options": {}
+      },
+      "id": "daf2a0d8-6ae4-4bbf-838b-dfa5eda04065",
+      "name": "product_catalog",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        880,
+        528
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "efa78511-eba4-4c0b-b072-74a87b8fbda8",
+      "name": "Embeddings (מוצרים)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        704
+      ],
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "text": "מצטערים, יש לנו תקלה זמנית במענה האוטומטי. נסו שוב בעוד כמה דקות, או התקשרו ל-03-555-1234 (א'–ה' 9:00–18:00, ו' 9:00–13:00).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "587df3e4-349f-40c7-b7d8-066621a91ceb",
+      "name": "הודעת תקלה ללקוח",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        816,
+        368
+      ],
+      "webhookId": "4af3da1b-199e-427d-b250-77853f992b2f",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "text": "אני יכול לענות רק על הודעות טקסט 🙂 כתבו לי את השאלה במילים.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "93ad020c-4811-471a-bd8c-48047a53b3f5",
+      "name": "רק טקסט",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        416
+      ],
+      "webhookId": "068ac101-9f62-4478-871e-92786e2b8e48",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "text": "={{ String($json.output ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📦 ההזמנות שלי",
+                    "additionalFields": {
+                      "callback_data": "orders"
+                    }
+                  },
+                  {
+                    "text": "🏠 תפריט ראשי",
+                    "additionalFields": {
+                      "callback_data": "menu"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "6a93ba2a-5009-4fb1-9692-c2bb2c55b763",
+      "name": "תשובה ללקוח",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        816,
+        208
+      ],
+      "webhookId": "a48af532-b2be-47c4-97fb-98ee918ccaef",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "id": "8fef0c59-5afc-4f81-b7a0-c09b22d6da02",
+      "name": "זיכרון שיחה (Postgres)",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        520,
+        520
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=tg-customer-{{ $('קלט מנורמל').first().json.chatId }}",
+        "tableName": "ai_erp_chat_histories",
+        "contextWindowLength": 20
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "c9c1ee43-3c1a-40e7-aa3f-201c77776490",
+      "name": "find_my_orders",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1104,
+        528
+      ],
+      "parameters": {
+        "description": "מזהה לקוח קיים ומחזיר את ההזמנות והחשבוניות שלו. First call it with empty email and phoneLast4: if this Telegram chat is already linked to a verified customer it returns found=true. Otherwise call it again with BOTH the email and the last 4 phone digits the customer gave; a successful check links this chat for next time. Returns found=false if they don't match. When found=true: customer {name, customerId}, today, orders [{orderNumber, orderDate, daysSinceOrder, status (New/Paid/Invoiced/Cancelled), items, totalInclVat}], invoices [{invoiceNumber, issueDate, type, total, status}]. daysSinceOrder is already calculated — use it for the 14-day cancellation rule.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "etu1lKH8I4PdgLbR",
+          "cachedResultName": "WF16 — איתור לקוח, הזמנות וחשבוניות (כלי לסוכן)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $fromAI('email', 'The email address the customer gave, exactly as typed, e.g. dana@example.com. Empty string to check whether this chat is already linked.', 'string', '') }}",
+            "phoneLast4": "={{ $fromAI('phoneLast4', 'The last 4 digits of the customer phone number, digits only, e.g. 4567. Empty string when email is empty.', 'string', '') }}",
+            "chatId": "={{ $('קלט מנורמל').first().json.chatId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phoneLast4",
+              "displayName": "phoneLast4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "66c90aa2-13c2-437a-9081-a21f9974a8df",
+      "name": "ask_owner",
+      "type": "n8n-nodes-base.telegramTool",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        528
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "שולח לבעל העסק בטלגרם שאלה עם כפתורי אישור/סירוב ומחכה עד דקה. Use ONLY for exceptions to policy (refund after 14 days, discount, compensation, waiving the cancellation fee). Returns data.approved=true (approved) or false (declined); if there is no data.approved field the owner did not answer within a minute.",
+        "resource": "message",
+        "operation": "sendAndWait",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "message": "=❓ בקשה חריגה מבוט הלקוחות\n\n{{ $fromAI('question', 'Short Hebrew summary for the owner: customer name and ID, order number, days since order, what the customer asks and why. End with a yes/no question, e.g. לאשר החזר מלא?', 'string') }}\n\n(צ'אט לקוח {{ $('קלט מנורמל').first().json.chatId }})",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ לאשר",
+            "disapproveLabel": "❌ לא לאשר"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 1,
+              "resumeUnit": "minutes"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "b1e19ef9-bb6a-4243-a454-6e5708cce736",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "414e9f17-8957-4333-9c88-db10084e8ac4",
+      "name": "open_handoff_task",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        528
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "פותח משימה פתוחה בטבלת Tasks כדי שנציג אנושי יחזור ללקוח. Use when the customer asks for a human, or after ask_owner was approved or got no answer.",
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "=לחזור ללקוח מהבוט: {{ $fromAI('summary', 'Short Hebrew summary: who the customer is (name/ID if known), order number if relevant, and what needs to be done', 'string') }} (טלגרם {{ $('קלט מנורמל').first().json.chatId }})",
+            "Status": "Open"
+          },
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "0292c3f4-65fb-4876-be90-1407da57b101",
+      "name": "קלט מנורמל",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        304
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "chatId",
+              "type": "string",
+              "value": "={{ String($json.message?.chat?.id ?? $json.callback_query?.message?.chat?.id ?? '') }}"
+            },
+            {
+              "id": "n2",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.message?.text ?? '' }}"
+            },
+            {
+              "id": "n3",
+              "name": "data",
+              "type": "string",
+              "value": "={{ $json.callback_query?.data ?? '' }}"
+            },
+            {
+              "id": "n4",
+              "name": "queryId",
+              "type": "string",
+              "value": "={{ $json.callback_query?.id ?? '' }}"
+            },
+            {
+              "id": "n5",
+              "name": "firstName",
+              "type": "string",
+              "value": "={{ String($json.message?.from?.first_name ?? $json.callback_query?.from?.first_name ?? '').replace(/[<>&]/g, '') }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5d463ced-7006-411e-a21c-8710994246ef",
+      "name": "לחיצת כפתור?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.queryId }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2fcf729b-0ec4-4453-8f33-7b6d53f32450",
+      "name": "אישור הלחיצה",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        96
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {}
+      },
+      "webhookId": "60533fee-792c-42e3-9284-4dfc95cfbd3c",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "id": "8d0f7483-456d-4139-a9a3-5bfd56746cce",
+      "name": "ניתוב",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        304
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "תפריט",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "or",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.text }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "rightValue": "/start"
+                  },
+                  {
+                    "leftValue": "={{ $json.text.trim() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "תפריט"
+                  },
+                  {
+                    "leftValue": "={{ $json.data }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "menu"
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "נתוני לקוח",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "or",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.data }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "orders"
+                  },
+                  {
+                    "leftValue": "={{ $json.data }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "invoices"
+                  },
+                  {
+                    "leftValue": "={{ $json.data }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "rightValue": "pdf:"
+                  },
+                  {
+                    "leftValue": "={{ /[^\\s@]+@[^\\s@]+\\.[^\\s@]+/.test($json.text) && $json.text.replace(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/, '').replace(/\\D/g, '').length >= 4 }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "שאלה לסוכן",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "or",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.text }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "leftValue": "={{ $json.data }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "לא טקסט"
+        }
+      }
+    },
+    {
+      "id": "1dd975da-0adb-47c8-92cd-1fa71bed5892",
+      "name": "תפריט ראשי",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        -100
+      ],
+      "parameters": {
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "text": "={{ $json.menuText ?? ($json.result ? 'מה עוד אפשר לעשות? 👇' : 'שלום' + ($('קלט מנורמל').first().json.firstName ? ' ' + $('קלט מנורמל').first().json.firstName : '') + '! 👋\\nכאן שירות הלקוחות של <b>איי.איי אלקטרוניקה</b>.\\nבחרו מה תרצו לעשות 👇\\nאפשר גם פשוט לכתוב לי שאלה בכל שלב.') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📦 ההזמנות שלי",
+                    "additionalFields": {
+                      "callback_data": "orders"
+                    }
+                  },
+                  {
+                    "text": "🧾 חשבוניות וקבלות",
+                    "additionalFields": {
+                      "callback_data": "invoices"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🚚 משלוחים ואחריות",
+                    "additionalFields": {
+                      "callback_data": "ask:ship"
+                    }
+                  },
+                  {
+                    "text": "↩️ החזרה או החלפה",
+                    "additionalFields": {
+                      "callback_data": "ask:return"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🛠️ דיווח על תקלה",
+                    "additionalFields": {
+                      "callback_data": "ask:fault"
+                    }
+                  },
+                  {
+                    "text": "👤 נציג אנושי",
+                    "additionalFields": {
+                      "callback_data": "ask:human"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "executeOnce": true,
+      "webhookId": "eb43a0cc-b5c1-493d-a730-dac2770b5874",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "id": "438dc1b7-74ae-47bb-9ffb-fcf2a42f7277",
+      "name": "פרטי הלקוח (WF16)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "etu1lKH8I4PdgLbR",
+          "cachedResultName": "WF16 — איתור לקוח, הזמנות וחשבוניות (כלי לסוכן)"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ ($json.text.match(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/) || [''])[0] }}",
+            "phoneLast4": "={{ $json.text.replace(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/, '').replace(/\\D/g, '').slice(-4) }}",
+            "chatId": "={{ $json.chatId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "phoneLast4",
+              "displayName": "phoneLast4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "d355f7d6-03c8-41d3-bedc-7b8cc2a1d1b2",
+      "name": "מה להציג?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "הזמנות",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ ['orders', ''].includes($('קלט מנורמל').first().json.data) && $json.found === true && ($json.orders ?? []).length > 0 }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "חשבוניות",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('קלט מנורמל').first().json.data === 'invoices' && $json.found === true && ($json.invoices ?? []).length > 0 }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "PDF",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ (d => d.startsWith('pdf:') && $json.found === true && !!($json.invoices ?? []).find(v => v.invoiceNumber === d.slice(4) && v.pdfFileId))($('קלט מנורמל').first().json.data) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "אין מה להציג"
+        }
+      }
+    },
+    {
+      "id": "d8e59bcd-75f4-4e77-bb6c-b8fbc09fa431",
+      "name": "טקסט: אין מה להציג",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1780,
+        60
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "menuText",
+              "type": "string",
+              "value": "={{ (d => $json.found !== true ? (d === '' ? '❌ לא הצלחתי לאמת את הפרטים. בדקו את כתובת המייל ואת 4 הספרות האחרונות של הטלפון שמסרתם לנו, ונסו שוב.' : '🔐 כדי להציג את ההזמנות והחשבוניות שלך צריך לזהות אותך פעם אחת.\\nכתבו כאן את כתובת המייל ואת 4 הספרות האחרונות של הטלפון, למשל:\\ndana@example.com 4567') : d.startsWith('pdf:') ? '😕 לא מצאתי קובץ PDF לחשבונית הזו. נציג ישמח לעזור 👤' : d === 'invoices' ? 'עדיין אין חשבוניות שהופקו על שמך.' : d === '' ? '✅ זוהית בהצלחה! עדיין אין הזמנות על שמך.' : 'לא מצאתי הזמנות על שמך.')($('קלט מנורמל').first().json.data) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5d27b2f6-4570-49b1-9b80-f2aa95477172",
+      "name": "הזמנה לכל הודעה",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -340
+      ],
+      "parameters": {
+        "fieldToSplitOut": "orders",
+        "options": {}
+      }
+    },
+    {
+      "id": "00e18420-7909-47bf-b19d-c673014c53bb",
+      "name": "כרטיס הזמנה",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        -340
+      ],
+      "parameters": {
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "text": "={{ '📦 <b>הזמנה ' + $json.orderNumber + '</b>\\n📅 ' + DateTime.fromISO($json.orderDate).toFormat('dd/MM/yyyy') + '\\n🛒 ' + String($json.items ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '\\n💰 סה\"כ ₪' + Number($json.totalInclVat).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' כולל מע\"מ\\n📍 ' + ({ New: 'התקבלה', Paid: 'שולמה', Invoiced: 'הופקה חשבונית', Cancelled: 'בוטלה' }[$json.status] ?? $json.status) }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "↩️ החזרה או החלפה",
+                    "additionalFields": {
+                      "callback_data": "={{ 'ret:' + $json.orderNumber }}"
+                    }
+                  },
+                  {
+                    "text": "🛠️ תקלה במוצר",
+                    "additionalFields": {
+                      "callback_data": "={{ 'flt:' + $json.orderNumber }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "webhookId": "655d8fee-3103-4445-b421-e1b7cc48e08d",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "id": "b4998705-5e6e-4203-8197-a4f6d0e66d34",
+      "name": "חשבונית לכל הודעה",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -160
+      ],
+      "parameters": {
+        "fieldToSplitOut": "invoices",
+        "options": {}
+      }
+    },
+    {
+      "id": "ad763b00-9819-4484-8bfe-73e298764022",
+      "name": "כרטיס חשבונית",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        -160
+      ],
+      "parameters": {
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "text": "={{ '🧾 <b>' + $json.invoiceNumber + '</b> — ' + $json.type + '\\n📅 ' + DateTime.fromISO($json.issueDate).toFormat('dd/MM/yyyy') + '\\n💰 סה\"כ ₪' + Number($json.total).toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' כולל מע\"מ' + ($json.orderNumber ? '\\n📦 הזמנה ' + $json.orderNumber : '') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📄 שלחו לי את ה-PDF",
+                    "additionalFields": {
+                      "callback_data": "={{ 'pdf:' + $json.invoiceNumber }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "webhookId": "c81a1461-50d3-4ae2-b29b-99dbd53ea790",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    },
+    {
+      "id": "14013ac8-1cfb-4d4c-97b6-8524d94d7247",
+      "name": "הורדת ה-PDF מהדרייב",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        20
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "authentication": "oAuth2",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.invoices.find(v => v.invoiceNumber === $('קלט מנורמל').first().json.data.slice(4)).pdfFileId }}"
+        },
+        "options": {
+          "fileName": "={{ $('קלט מנורמל').first().json.data.slice(4) + '.pdf' }}"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "188fc951-03b9-4b49-a56d-49cf4bce14c5",
+      "name": "שליחת ה-PDF ללקוח",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        20
+      ],
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "={{ $('קלט מנורמל').first().json.chatId }}",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🏠 תפריט ראשי",
+                    "additionalFields": {
+                      "callback_data": "menu"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "caption": "={{ '📄 הנה ' + $('קלט מנורמל').first().json.data.slice(4) }}",
+          "fileName": "={{ $('קלט מנורמל').first().json.data.slice(4) + '.pdf' }}"
+        }
+      },
+      "webhookId": "603e53d9-a75a-411b-98f2-137acd150997",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP לקוחות"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "סוכן שירות לקוחות": {
+      "main": [
+        [
+          {
+            "node": "תשובה ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "הודעת תקלה ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "faq_policies": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (FAQ)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "faq_policies",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "product_catalog": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (מוצרים)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "product_catalog",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "זיכרון שיחה (Postgres)": {
+      "ai_memory": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "find_my_orders": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ask_owner": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "open_handoff_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הודעה מלקוח": {
+      "main": [
+        [
+          {
+            "node": "קלט מנורמל",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "קלט מנורמל": {
+      "main": [
+        [
+          {
+            "node": "לחיצת כפתור?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ניתוב",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "לחיצת כפתור?": {
+      "main": [
+        [
+          {
+            "node": "אישור הלחיצה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ניתוב": {
+      "main": [
+        [
+          {
+            "node": "תפריט ראשי",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "פרטי הלקוח (WF16)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "סוכן שירות לקוחות",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "רק טקסט",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "פרטי הלקוח (WF16)": {
+      "main": [
+        [
+          {
+            "node": "מה להציג?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "הודעת תקלה ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מה להציג?": {
+      "main": [
+        [
+          {
+            "node": "הזמנה לכל הודעה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "חשבונית לכל הודעה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "הורדת ה-PDF מהדרייב",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "טקסט: אין מה להציג",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "טקסט: אין מה להציג": {
+      "main": [
+        [
+          {
+            "node": "תפריט ראשי",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הזמנה לכל הודעה": {
+      "main": [
+        [
+          {
+            "node": "כרטיס הזמנה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "כרטיס הזמנה": {
+      "main": [
+        [
+          {
+            "node": "תפריט ראשי",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבונית לכל הודעה": {
+      "main": [
+        [
+          {
+            "node": "כרטיס חשבונית",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "כרטיס חשבונית": {
+      "main": [
+        [
+          {
+            "node": "תפריט ראשי",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הורדת ה-PDF מהדרייב": {
+      "main": [
+        [
+          {
+            "node": "שליחת ה-PDF ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "הודעת תקלה ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}

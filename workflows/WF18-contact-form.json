@@ -1,0 +1,249 @@
+{
+  "name": "WF18 — טופס צרו קשר (לידים)",
+  "nodes": [
+    {
+      "id": "03dc8e56-957d-47f4-b4a3-3f78026fe573",
+      "name": "Sticky Note 307e7d22",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        40
+      ],
+      "parameters": {
+        "content": "## WF18 — טופס \"צרו קשר\" (מקור לידים)\nטופס n8n ציבורי. כל שליחה:\n1. יוצרת ליד ב-Leads (מייל מנורמל לאותיות קטנות)\n2. קוראת ל-WF2 — סימון New או Duplicate\n3. מכאן WF3 שולח מייל פתיחה, WF4a/4b מטפלים בתשובה (כולל קישור תשלום כשהליד רוצה לקנות)",
+        "width": 520,
+        "height": 220
+      }
+    },
+    {
+      "id": "515c3d23-56e5-4a9e-a91a-032fe8f848a5",
+      "name": "טופס צרו קשר",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        360
+      ],
+      "parameters": {
+        "formTitle": "איי.איי אלקטרוניקה — צרו קשר",
+        "formDescription": "השאירו פרטים ונחזור אליכם עם הצעה לציוד אלקטרוניקה לעסק.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "שם מלא",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "מייל",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "חברה",
+              "fieldType": "text",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-erp-contact"
+        }
+      },
+      "webhookId": "34f9eae8-8abb-4eac-89c8-8a91e68c4cb6"
+    },
+    {
+      "id": "fe24c2c5-7060-4182-9d20-3dcee566db8d",
+      "name": "יצירת ליד",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        360
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ String($json['שם מלא'] ?? '').trim() }}",
+            "Email": "={{ String($json['מייל'] ?? '').trim().toLowerCase() }}",
+            "Company": "={{ String($json['חברה'] ?? '').trim() }}"
+          },
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "89dfa002-a725-4c06-82d9-b9b0c054c5b9",
+      "name": "WF2 — בדיקת כפילות",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        360
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0azs3LqTlhTn5Lyv",
+          "cachedResultName": "WF2 — קליטת לידים"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "Email": "={{ ($json.fields || $json).Email }}",
+            "createdTime": "={{ $json.createdTime }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "createdTime",
+              "displayName": "createdTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "3221d9dd-df38-4c53-9ef0-5691cd5ffb84",
+      "name": "דף תודה",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        660,
+        360
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "תודה! קיבלנו את הפרטים",
+        "completionMessage": "נחזור אליכם במייל בהקדם.",
+        "options": {}
+      },
+      "webhookId": "68ed2277-9169-4ea0-bfb9-92cc72eadd63"
+    }
+  ],
+  "connections": {
+    "טופס צרו קשר": {
+      "main": [
+        [
+          {
+            "node": "יצירת ליד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יצירת ליד": {
+      "main": [
+        [
+          {
+            "node": "WF2 — בדיקת כפילות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WF2 — בדיקת כפילות": {
+      "main": [
+        [
+          {
+            "node": "דף תודה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem"
+  },
+  "pinData": {}
+}

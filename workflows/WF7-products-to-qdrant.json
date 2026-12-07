@@ -1,0 +1,203 @@
+{
+  "name": "WF7 — טעינת מוצרים ל-Qdrant",
+  "nodes": [
+    {
+      "id": "3ca32468-a0cb-4576-9f26-5a6adc1a88b5",
+      "name": "Sticky Note e8fc86c8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ],
+      "parameters": {
+        "content": "## WF7 — טעינת קטלוג המוצרים ל-Qdrant\nהרצה ידנית בלבד. קורא את כל המוצרים מ-Airtable (שם, קטגוריה, מחיר, תיאור, במלאי), הופך כל מוצר למסמך ושומר ב-collection `ai_electronics_products`. בוט הלקוחות (WF5) עונה ממנו על \"יש לכם…?\" ו\"כמה עולה…?\".\n\n**אחרי שינוי מוצרים/מלאי:** למחוק את ה-collection ב-Qdrant ולהריץ שוב (אחרת יהיו כפילויות).",
+        "color": 5,
+        "width": 560,
+        "height": 280
+      }
+    },
+    {
+      "id": "7aaf0552-f3aa-419a-9a63-8892f4ea831a",
+      "name": "הרצה ידנית",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ad78ef0b-eec8-436a-a043-2fede22b441d",
+      "name": "כל המוצרים",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblHm429K6BmDL2xV",
+          "cachedResultName": "Products"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Name",
+            "Category",
+            "Price",
+            "Description",
+            "InStock"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "e569b82c-3d93-46e5-8a40-fa2da8c63d07",
+      "name": "שמירה ב-Qdrant (products)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_products"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "id": "ed917bed-73be-498f-91ee-00a7eae7358b",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        360,
+        480
+      ],
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "e45f25b4-4e08-4c91-87b8-38ee6c667762",
+      "name": "מוצר כמסמך",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        480
+      ],
+      "parameters": {
+        "dataType": "json",
+        "jsonMode": "expressionData",
+        "jsonData": "=מוצר: {{ $json.fields.Name }}\nקטגוריה: {{ $json.fields.Category }}\nמחיר: ₪{{ $json.fields.Price }} כולל מע\"מ\nבמלאי: {{ $json.fields.InStock ? 'כן' : 'לא — אזל מהמלאי' }}\nתיאור: {{ $json.fields.Description }}",
+        "textSplittingMode": "simple",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "products"
+              },
+              {
+                "name": "name",
+                "value": "={{ $json.fields.Name }}"
+              },
+              {
+                "name": "inStock",
+                "value": "={{ $json.fields.InStock ? 'yes' : 'no' }}"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "הרצה ידנית": {
+      "main": [
+        [
+          {
+            "node": "כל המוצרים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "כל המוצרים": {
+      "main": [
+        [
+          {
+            "node": "שמירה ב-Qdrant (products)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "שמירה ב-Qdrant (products)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מוצר כמסמך": {
+      "ai_document": [
+        [
+          {
+            "node": "שמירה ב-Qdrant (products)",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}

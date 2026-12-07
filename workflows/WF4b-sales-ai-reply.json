@@ -1,0 +1,293 @@
+{
+  "name": "WF4b — סוכן מכירות: מענה AI לליד",
+  "nodes": [
+    {
+      "id": "80f55e3d-145c-4559-81e9-3f2cfd69e6b4",
+      "name": "Sticky Note a0f516e1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -160
+      ],
+      "parameters": {
+        "content": "## WF4b — סוכן מכירות: מענה AI לליד\nנקרא מ-WF4a רק כשליד ענה למייל שלנו.\n\nהסוכן (gpt-5.4) מחפש במאגרי ה-RAG — מדיניות (FAQ) ומוצרים — ועונה לליד **באותו שרשור** ב-Gmail.\nבלי המצאות: אין תשובה במאגר ← \"נציג יחזור אליך\". אין הנחות ואין בקשת פרטי אשראי.",
+        "color": 5,
+        "width": 560,
+        "height": 240
+      }
+    },
+    {
+      "id": "5c0816b1-85ce-466d-a686-cfda1d5a7a50",
+      "name": "נקרא מ-WF4a (תשובה מליד)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "messageId",
+              "type": "string"
+            },
+            {
+              "name": "leadName",
+              "type": "string"
+            },
+            {
+              "name": "leadText",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2f79981b-d567-465b-bbc1-ce0e6cc11da5",
+      "name": "סוכן מכירות — כתיבת תשובה",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=שם הליד: {{ $json.leadName }}\nהמייל שהליד שלח:\n{{ $json.leadText }}",
+        "options": {
+          "systemMessage": "את/ה איש/אשת מכירות של איי.איי אלקטרוניקה. ליד שקיבל מאיתנו מייל ענה לנו — כתוב/י לו תשובה.\n\nכללים:\n1. לפני שעונים על מוצר, מחיר או מלאי — חפש/י ב-product_catalog. על משלוחים, החזרות, אחריות, תשלום, חשבונית או לקוחות עסקיים — חפש/י ב-faq_policies.\n2. עונים רק לפי מה שנמצא בכלים. אין תשובה בכלים ← כותבים שנציג/ה יחזור/תחזור אליו בהקדם.\n3. אסור להמציא הנחות, מבצעים, מועדי אספקה או התחייבויות. אסור לבקש פרטי כרטיס אשראי או ת\"ז.\n4. אם הליד מבקש לא לפנות אליו יותר — מתנצלים בקצרה ומאשרים שלא נפנה שוב.\n5. מבנה: \"שלום [שם פרטי],\" ← תודה קצרה על התשובה ← תשובה לכל שאלה (אם יש כמה שאלות — רשימה) ← הזמנה להמשיך ← חתימה \"צוות המכירות — איי.איי אלקטרוניקה\" ובשורה חדשה \"03-555-1234\".\n6. עברית (או שפת הליד), 50–130 מילים, טון אדיב ומקצועי.\n7. אם הליד רוצה לקנות/להזמין מוצר מסוים שמצאת ב-product_catalog — הוסף/י קישור תשלום: <a href=\"https://YOUR_N8N_HOST/form/ai-erp-pay?product=NAME\">לתשלום והזמנה</a>, כש-NAME הוא שם המוצר בדיוק כמו בקטלוג, מקודד ל-URL (רווח = %20, מירכאות \" = %22). קישור אחד לכל מוצר; את הכמות הליד בוחר/ת בדף. בלי קישור אם המוצר לא נמצא בקטלוג או שהליד רק שואל.\n\nפורמט הפלט: HTML פשוט בלבד — רק התגיות <p>, <ul>, <li>, <strong>, <br>, <a href>. בלי <html>/<body>, בלי סגנונות, בלי Markdown, בלי הסברים.",
+          "maxIterations": 6
+        }
+      }
+    },
+    {
+      "id": "689a449d-6340-4aca-aa8b-4e19d2379a11",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        140,
+        540
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "530f6aac-8ca8-4760-8dec-d3b4d794aa14",
+      "name": "faq_policies",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        380,
+        540
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "מחפש בשאלות ותשובות ובמדיניות של איי.איי אלקטרוניקה: משלוחים, החזרות, אחריות, תשלומים, חשבוניות ומע\"מ, לקוחות עסקיים, שעות פעילות. Search the store FAQ and policies.",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_faq"
+        },
+        "topK": 4
+      },
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "id": "3d03355b-2603-42f0-996a-c8006106e010",
+      "name": "Embeddings (FAQ)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        700
+      ],
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "a63f6875-330a-4110-844e-f5a7ad554ec3",
+      "name": "product_catalog",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        600,
+        540
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "מחפש בקטלוג המוצרים: שם מוצר, קטגוריה, מחיר כולל מע\"מ, האם במלאי, תיאור. Search the product catalog.",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_products"
+        },
+        "topK": 5
+      },
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "id": "8c55d5f8-6ffd-4b22-94b2-1a3ecb1fd0f0",
+      "name": "Embeddings (מוצרים)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        600,
+        700
+      ],
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "e7340e46-7247-4136-9eba-98c1d4878f34",
+      "name": "תשובה באותו שרשור",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $('נקרא מ-WF4a (תשובה מליד)').item.json.messageId }}",
+        "emailType": "html",
+        "message": "=<div dir=\"rtl\" style=\"direction:rtl;text-align:right;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#222;\">{{ $json.output }}</div>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "איי.איי אלקטרוניקה — מכירות",
+          "replyToSenderOnly": true
+        }
+      },
+      "webhookId": "0c99a107-104c-4d82-8208-1ddcb3669ab8",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "nadavstudent1"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "נקרא מ-WF4a (תשובה מליד)": {
+      "main": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת תשובה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סוכן מכירות — כתיבת תשובה": {
+      "main": [
+        [
+          {
+            "node": "תשובה באותו שרשור",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת תשובה",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "faq_policies": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת תשובה",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (FAQ)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "faq_policies",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "product_catalog": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת תשובה",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (מוצרים)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "product_catalog",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}

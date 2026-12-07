@@ -1,0 +1,1235 @@
+{
+  "name": "WF13 — API לאפליקציה (Webhook)",
+  "nodes": [
+    {
+      "id": "163d2f80-8ba8-4993-b552-646271bccb92",
+      "name": "Sticky Note c4bf2530",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -200
+      ],
+      "parameters": {
+        "content": "## WF13 — ה-API של האפליקציה (webhook יחיד)\n**אבטחה:** Header Auth — בלי כותרת `x-api-key` נכונה מקבלים 403. האפליקציה לא מחזיקה שום טוקן של Airtable/OpenAI.\n\n`POST /webhook/ai-erp` עם `action`:\n- **list** + table → כל הרשומות (רשימה לבנה של 4 טבלאות)\n- **create** Invoices → טיוטה ב-Airtable (Queued) → **תור Postgres** → 202. WF14 מפיק חשבונית אחת כל 10 שניות (WF1 אימות + מספור → WF8 PDF + מייל)\n- **create** Leads → יצירה → WF2 (בדיקת כפילות)\n- **update** Tasks + id → סגירת משימה (Status=Done)\n- **chat** + message → סוכן AI (gpt-5.4, זיכרון Postgres, קריאה בלבד)\nכל דבר אחר → 400. תקלה בכל שלב → 500 עם הודעת שגיאה.",
+        "color": 4,
+        "width": 640,
+        "height": 330
+      }
+    },
+    {
+      "id": "201536fa-020a-448b-ac67-73112e4ac2c0",
+      "name": "בקשה מהאפליקציה",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-erp",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "webhookId": "2a597d06-7fba-455c-b664-7fbcf6d6f4a4",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "AI-ERP webhook key"
+        }
+      }
+    },
+    {
+      "id": "df610555-287d-4a11-bb81-3dbe2335a777",
+      "name": "ניתוב לפי פעולה",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        240,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "list",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "list"
+                  },
+                  {
+                    "leftValue": "={{ ['Invoices','Leads','Products','Tasks','ErrorLog','Employees','Attendance','Customers','Orders'].includes($json.body.table) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "create invoice",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "create"
+                  },
+                  {
+                    "leftValue": "={{ $json.body.table }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Invoices"
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "create lead",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "create"
+                  },
+                  {
+                    "leftValue": "={{ $json.body.table }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Leads"
+                  },
+                  {
+                    "leftValue": "={{ String($json.body.fields?.Email ?? '').trim() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "chat",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "chat"
+                  },
+                  {
+                    "leftValue": "={{ String($json.body.message ?? '').trim() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "close task / error",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  },
+                  {
+                    "leftValue": "={{ ['Tasks','ErrorLog'].includes($json.body.table) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "leftValue": "={{ /^rec[A-Za-z0-9]{14}$/.test(String($json.body.id ?? '')) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "בקשה לא תקינה"
+        }
+      }
+    },
+    {
+      "id": "df498ff1-e65c-4d58-9513-7b42a43aca8a",
+      "name": "קריאת טבלה",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ ({ Invoices: 'tbl5nkImcD4WIFoRa', Leads: 'tblWdjan6z5UnQ49S', Products: 'tblHm429K6BmDL2xV', Tasks: 'tblDsCTx9mIKDSAAC', ErrorLog: 'tblZnxXd72fNqovqk', Employees: 'tbl2FgrAy6U9QU1Y3', Attendance: 'tbllMbJ6c6duc7xrC', Customers: 'tblNkjIDUKkwHmyzH', Orders: 'tblE8iVoHzBqEuZuW' })[$json.body.table] }}"
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "52ed9bd1-6524-44bc-9114-0e3c1982d124",
+      "name": "תשובה — תקלה (500)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1300,
+        900
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error?.message ?? 'שגיאה בשרת' }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      }
+    },
+    {
+      "id": "9d585daa-ea9d-4d2b-bbdb-240a599cc4ba",
+      "name": "יצירת חשבונית",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "CustomerId": "={{ String($json.body.fields?.CustomerId ?? '').trim() }}",
+            "Amount": "={{ Number($json.body.fields?.Amount ?? 0) }}",
+            "Items": "={{ typeof $json.body.fields?.Items === 'string' && $json.body.fields.Items.trim().startsWith('[') ? $json.body.fields.Items : Array.isArray($json.body.fields?.Items) && $json.body.fields.Items.length ? JSON.stringify($json.body.fields.Items) : JSON.stringify([{ name: String($json.body.fields?.Description || 'שירות / מוצר'), qty: 1, price: Number($json.body.fields?.Amount ?? 0) }]) }}",
+            "IssueDate": "={{ /^\\d{4}-\\d{2}-\\d{2}$/.test($json.body.fields?.IssueDate ?? '') ? $json.body.fields.IssueDate : $now.setZone('Asia/Jerusalem').toFormat('yyyy-MM-dd') }}",
+            "DocType": "={{ $json.body.fields?.Paid === true || $json.body.fields?.Paid === 'true' ? 'TaxInvoiceReceipt' : 'TaxInvoice' }}",
+            "Paid": "={{ $json.body.fields?.Paid === true || $json.body.fields?.Paid === 'true' }}",
+            "OrderNumber": "={{ String($json.body.fields?.OrderNumber ?? '').trim() }}",
+            "Status": "Queued"
+          },
+          "schema": [
+            {
+              "id": "CustomerId",
+              "displayName": "CustomerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items",
+              "displayName": "Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "IssueDate",
+              "displayName": "IssueDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DocType",
+              "displayName": "DocType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Paid",
+              "displayName": "Paid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OrderNumber",
+              "displayName": "OrderNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": []
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "2252e86c-f5a8-466e-b851-b98d4f9af9ca",
+      "name": "יצירת ליד",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        500
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ String($json.body.fields?.Name ?? '').trim() }}",
+            "Email": "={{ String($json.body.fields?.Email ?? '').trim().toLowerCase() }}",
+            "Company": "={{ String($json.body.fields?.Company ?? '').trim() }}"
+          },
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "f31465f1-fbb8-4dbf-a83c-14cd971fd24c",
+      "name": "סוכן הדשבורד",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        560,
+        700
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.message }}",
+        "options": {
+          "systemMessage": "את/ה העוזר/ת של מערכת AI-ERP של איי.איי אלקטרוניקה, בתוך אפליקציית הניהול (דשבורד). מדברים עם צוות העסק.\n\nכלים (כל קריאה = פנייה ל-Airtable עם מכסה חודשית — קרא רק את הטבלאות שהשאלה צריכה, פעם אחת לכל טבלה):\n- invoices: InvoiceNumber, CustomerId, CustomerName, IssueDate, DocType (TaxInvoice = חשבונית מס / TaxInvoiceReceipt = חשבונית מס-קבלה), OrderNumber, Amount (לפני מע\"מ), VatAmount, Total (כולל מע\"מ), Status (Queued = ממתינה בתור / Validated / Issued / Error), PdfUrl.\n- leads: Name, Email, Company, Status (New / Duplicate / Contacted / Replied).\n- tasks: Title, Status (Open / Done).\n- products: Name, Category, Price, InStock.\n\nכללים:\n1. כל מספר מחושב מנתוני הכלים — אל תנחש. הכנסות = סכום Total של חשבוניות Validated או Issued (Queued ו-Error לא נספרות). ציין כמה רשומות נספרו.\n2. סכומים בשקלים עם ₪.\n3. אין לך יכולת לשנות נתונים — ליצירת חשבונית או ליד הפנה לטפסים באפליקציה.\n4. אם נתון חסר או טבלה ריקה — אמור זאת.\n5. תשובה קצרה בשפת המשתמש: שורה מסכמת ועד 5 נקודות. טקסט רגיל, בלי Markdown.",
+          "maxIterations": 8
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "eb11ecca-78f7-476d-84c1-8d923e8fe4bc",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        380,
+        940
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "fdf8ea62-d4d0-4f81-9580-8e9ee98086d2",
+      "name": "זיכרון שיחה (Postgres)",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        520,
+        940
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=app-{{ String($('בקשה מהאפליקציה').item.json.body.sessionId || 'default').slice(0, 64) }}",
+        "tableName": "ai_erp_chat_histories",
+        "contextWindowLength": 10
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "96ae3cec-6ef8-4b88-9cb5-9ac3cc23370b",
+      "name": "invoices",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        940
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל החשבוניות (מספר, לקוח, סכום, מע\"מ, סה\"כ, סטטוס, קישור למסמך). Use for revenue, VAT and invoice status questions.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "InvoiceNumber",
+            "CustomerId",
+            "CustomerName",
+            "IssueDate",
+            "DocType",
+            "OrderNumber",
+            "Amount",
+            "VatAmount",
+            "Total",
+            "Status",
+            "PdfUrl"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "c2b71b51-69f3-4215-a221-a7c2aa7323ef",
+      "name": "leads",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        940
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל הלידים (שם, מייל, חברה, סטטוס). Use for sales pipeline questions.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Name",
+            "Email",
+            "Company",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "03fa8fad-a02a-4e6a-81a1-bfa69bd73b45",
+      "name": "tasks",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        940
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל המשימות (כותרת, סטטוס). Use for open tasks and errors to fix.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Title",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "d913b7ba-08c7-497f-82ff-8a996572225e",
+      "name": "products",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        940
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל המוצרים (שם, קטגוריה, מחיר, במלאי). Use for stock and catalog questions.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblHm429K6BmDL2xV",
+          "cachedResultName": "Products"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Name",
+            "Category",
+            "Price",
+            "InStock"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "081fe298-91da-46e1-924c-cb8e2e828abe",
+      "name": "תשובה — בקשה לא תקינה (400)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        520,
+        1160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"ok\": false, \"error\": \"בקשה לא תקינה. action חייב להיות list / create / chat / update; table: Invoices / Leads / Products / Tasks; ליד חייב Email; צ'אט חייב message; סגירת משימה חייבת id.\" }",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "aa33caf5-a947-4b8c-81d7-d03bf43807bd",
+      "name": "תשובה — רשומות",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        820,
+        100
+      ],
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {
+          "responseKey": "records"
+        }
+      }
+    },
+    {
+      "id": "967e4ba0-7676-49d2-928b-6bba5df9c15a",
+      "name": "תשובה — חשבונית נוצרה",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1080,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, table: 'Invoices', id: $('יצירת חשבונית').first().json.id, queued: true, queueId: $json.queue_id, ahead: Number($json.ahead ?? 0) }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "86f2de3a-7b3b-4461-b3af-e03ad8200d4c",
+      "name": "בדיקת כפילות (WF2)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        500
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0azs3LqTlhTn5Lyv",
+          "cachedResultName": "WF2 — קליטת לידים"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "Email": "={{ $json.fields?.Email ?? $json.Email }}",
+            "createdTime": "={{ $json.createdTime }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "createdTime",
+              "displayName": "createdTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "23a49ff2-0082-452f-9ec4-0f85e5eff670",
+      "name": "תשובה — ליד נוצר",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1080,
+        500
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, table: 'Leads', id: $('יצירת ליד').first().json.id }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    },
+    {
+      "id": "6882b6d8-0e72-4c86-8c1f-a1b082e09593",
+      "name": "תשובה — צ'אט",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        900,
+        700
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, reply: $json.output }) }}"
+      }
+    },
+    {
+      "id": "82d30b3c-3dd9-47bb-9dd5-6b2e92f7b29f",
+      "name": "סגירת משימה / שגיאה",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        1360
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.body.table === 'ErrorLog' ? 'tblZnxXd72fNqovqk' : 'tblDsCTx9mIKDSAAC' }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.body.id }}",
+            "Status": "={{ $json.body.table === 'ErrorLog' ? 'Resolved' : 'Done' }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "acdc5a93-ea5b-4493-9914-160b079b347a",
+      "name": "תשובה — נסגר",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        820,
+        1360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, table: $('בקשה מהאפליקציה').first().json.body.table, id: $json.id }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "19cf1ee4-ea6e-4932-9f1b-7d9acbb7f3b1",
+      "name": "הכנסה לתור (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        800,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO invoice_queue (airtable_id, payload) VALUES ($1, $2::jsonb)\nRETURNING id AS queue_id,\n  (SELECT count(*) FROM invoice_queue WHERE status IN ('pending', 'processing')) AS ahead;",
+        "options": {
+          "queryReplacement": "={{ [$json.id, JSON.stringify({ CustomerId: $json.fields?.CustomerId ?? '', Items: $json.fields?.Items ?? '[]', IssueDate: $json.fields?.IssueDate ?? '', DocType: $json.fields?.DocType ?? 'TaxInvoice', OrderNumber: $json.fields?.OrderNumber ?? '', OrderId: /^rec[A-Za-z0-9]{14}$/.test(String($('בקשה מהאפליקציה').first().json.body.fields?.OrderId ?? '')) ? $('בקשה מהאפליקציה').first().json.body.fields.OrderId : '' })] }}"
+        }
+      },
+      "notes": "The draft goes into invoice_queue; WF14 produces one invoice every 10 seconds (sequential numbers, no duplicates).",
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "בקשה מהאפליקציה": {
+      "main": [
+        [
+          {
+            "node": "ניתוב לפי פעולה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ניתוב לפי פעולה": {
+      "main": [
+        [
+          {
+            "node": "קריאת טבלה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "יצירת חשבונית",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "יצירת ליד",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "סגירת משימה / שגיאה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — בקשה לא תקינה (400)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "קריאת טבלה": {
+      "main": [
+        [
+          {
+            "node": "תשובה — רשומות",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יצירת חשבונית": {
+      "main": [
+        [
+          {
+            "node": "הכנסה לתור (Postgres)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יצירת ליד": {
+      "main": [
+        [
+          {
+            "node": "בדיקת כפילות (WF2)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סוכן הדשבורד": {
+      "main": [
+        [
+          {
+            "node": "תשובה — צ'אט",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "זיכרון שיחה (Postgres)": {
+      "ai_memory": [
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "invoices": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "leads": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "products": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן הדשבורד",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "בדיקת כפילות (WF2)": {
+      "main": [
+        [
+          {
+            "node": "תשובה — ליד נוצר",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הכנסה לתור (Postgres)": {
+      "main": [
+        [
+          {
+            "node": "תשובה — חשבונית נוצרה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סגירת משימה / שגיאה": {
+      "main": [
+        [
+          {
+            "node": "תשובה — נסגר",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — תקלה (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,401 @@
+{
+  "name": "WF3 — סוכן מכירות: מיילים קרים",
+  "nodes": [
+    {
+      "id": "c95a4cb5-2156-4913-8821-e26c4ba929b3",
+      "name": "Sticky Note 25ba91b4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -200
+      ],
+      "parameters": {
+        "content": "## WF3 — סוכן מכירות: מיילים קרים\n**מיד:** WF2 קורא לו ברגע שליד מסומן New (מהאתר, מהטופס או מהאפליקציה) — רק עבור הליד הזה.\n**גיבוי:** כל 3 שעות בשעות עבודה (א׳–ה׳ 9/12/15/18) לוקח ליד New אחד שנשאר בתור. אפשר גם ידנית.\n\n1. לוקח **ליד אחד** בסטטוס New\n2. הסוכן מחפש במאגר המוצרים (RAG) מה מתאים לעסק וכותב מייל אישי בעברית\n3. שליחה מ-Gmail ← הליד עובר ל-Contacted\n\nאין ליד חדש ← התהליך נעצר בשקט. תקלה ← Error Workflow שולח התראה בטלגרם.\nלידים בסטטוס Duplicate לא מקבלים מייל.",
+        "color": 5,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "ab0f8b8d-5ce0-474f-b0ff-e88569f4b57c",
+      "name": "כל 3 שעות (א׳–ה׳, 9–18)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9,12,15,18 * * 0-4"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d1c19d5c-bb16-44fd-b032-17544f9dba30",
+      "name": "ליד חדש אחד",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "=AND({Status} = 'New', {Email} != ''{{ $json.id ? \", RECORD_ID() = '\" + String($json.id).replace(/[^A-Za-z0-9]/g, '') + \"'\" : '' }})",
+        "returnAll": false,
+        "limit": 1,
+        "options": {
+          "fields": [
+            "Name",
+            "Email",
+            "Company"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "08b1fde8-b29c-41ed-b584-a3a1d00c8768",
+      "name": "הרצה ידנית",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b5288e57-5949-4ebe-ae56-90496026dcae",
+      "name": "סוכן מכירות — כתיבת מייל",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=שם הליד: {{ $json.fields?.Name ?? $json.Name }}\nחברה: {{ $json.fields?.Company ?? $json.Company ?? 'לא ידוע' }}\nכתוב/י את המייל הראשון.",
+        "options": {
+          "systemMessage": "את/ה איש/אשת מכירות של איי.איי אלקטרוניקה — ספקית ציוד מחשוב ואלקטרוניקה, גם לעסקים.\nהמשימה: לכתוב מייל ראשון (מייל קר) ללקוח פוטנציאלי.\n\nשלבים:\n1. חפש/י בכלי product_catalog מוצרים שמתאימים לתחום של העסק (לפי שם החברה). בחר/י 2–3 מוצרים שבמלאי בלבד, עם המחיר בדיוק כמו בכלי.\n2. אסור להמציא מוצרים, מחירים, הנחות או מבצעים.\n\nמבנה המייל (בדיוק בסדר הזה):\n- פתיחה: \"שלום [שם פרטי],\"\n- פסקת היכרות של 1–2 משפטים, בעברית תקנית וטבעית: מי אנחנו ולמה פונים. לדוגמה: \"אנחנו באיי.איי אלקטרוניקה מספקים ציוד מחשוב ותקשורת לעסקים, ורצינו להציע ל[שם החברה] כמה מוצרים שיכולים להתאים לכם:\". אל תפתח/י ב\"שמי...\" (אין לך שם פרטי), אל תכתוב/י \"ראיתי את...\" ואל תטען/י שאנחנו מכירים את העסק. קרא/י שוב כל משפט וודא/י שהוא נשמע כמו עברית של דובר עברית.\n- רשימת המוצרים: שם המוצר מודגש, המחיר, ומשפט קצר למה הוא מתאים.\n- פסקת סיום אחת: הזמנה לענות למייל הזה.\n- חתימה: \"צוות המכירות — איי.איי אלקטרוניקה\" ובשורה חדשה \"03-555-1234\".\nעברית, 80–130 מילים, טון מקצועי וחם, בלי לחץ.\n\nפורמט הפלט: HTML פשוט בלבד — רק התגיות <p>, <ul>, <li>, <strong>, <br>. בלי <html>/<body>, בלי סגנונות, בלי Markdown, בלי שורת נושא, בלי הסברים. לדוגמה:\n<p>שלום יוסי,</p>\n<p>...</p>\n<ul><li><strong>שם מוצר</strong> — ₪0 כולל מע\"מ. למה מתאים.</li></ul>\n<p>...</p>\n<p>צוות המכירות — איי.איי אלקטרוניקה<br>03-555-1234</p>",
+          "maxIterations": 5
+        }
+      }
+    },
+    {
+      "id": "0964ca24-8561-47bd-8aaa-53c59e602957",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        380,
+        540
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "b77a0943-028e-4f27-89fc-196cec25dd31",
+      "name": "product_catalog",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        620,
+        540
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "מחפש בקטלוג המוצרים: שם מוצר, קטגוריה, מחיר כולל מע\"מ, האם במלאי, תיאור. Search the product catalog for products that fit the lead's business.",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_products"
+        },
+        "topK": 6
+      },
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "id": "452f8489-11dd-4e2e-98f7-30db209742d2",
+      "name": "Embeddings (מוצרים)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        620,
+        700
+      ],
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "b11b8ad7-88bc-4442-a70d-19a96dd6c9c0",
+      "name": "שליחת מייל ללידים",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('ליד חדש אחד').item.json.fields?.Email ?? $('ליד חדש אחד').item.json.Email }}",
+        "subject": "={{ ($('ליד חדש אחד').item.json.fields?.Name ?? $('ליד חדש אחד').item.json.Name ?? '').split(' ')[0] }}, ציוד אלקטרוניקה לעסק — איי.איי אלקטרוניקה",
+        "emailType": "html",
+        "message": "=<div dir=\"rtl\" style=\"direction:rtl;text-align:right;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#222;\">{{ $json.output }}</div>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "איי.איי אלקטרוניקה — מכירות"
+        }
+      },
+      "webhookId": "7954c414-ea4a-4051-8895-d973710dad98",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "nadavstudent1"
+        }
+      }
+    },
+    {
+      "id": "b48349e4-dc69-41bc-be3a-a0c38466366f",
+      "name": "סטטוס ← Contacted",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('ליד חדש אחד').item.json.id }}",
+            "Status": "Contacted"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "wf3-exec-trigger",
+      "name": "נקרא מ-WF2 (ליד חדש)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "כל 3 שעות (א׳–ה׳, 9–18)": {
+      "main": [
+        [
+          {
+            "node": "ליד חדש אחד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ליד חדש אחד": {
+      "main": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת מייל",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הרצה ידנית": {
+      "main": [
+        [
+          {
+            "node": "ליד חדש אחד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סוכן מכירות — כתיבת מייל": {
+      "main": [
+        [
+          {
+            "node": "שליחת מייל ללידים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת מייל",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "product_catalog": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן מכירות — כתיבת מייל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (מוצרים)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "product_catalog",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "שליחת מייל ללידים": {
+      "main": [
+        [
+          {
+            "node": "סטטוס ← Contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "נקרא מ-WF2 (ליד חדש)": {
+      "main": [
+        [
+          {
+            "node": "ליד חדש אחד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem"
+  },
+  "pinData": {}
+}

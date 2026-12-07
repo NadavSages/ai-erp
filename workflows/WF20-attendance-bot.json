@@ -1,0 +1,668 @@
+{
+  "name": "WF20 — שעון נוכחות בטלגרם (בוט עובדים)",
+  "nodes": [
+    {
+      "id": "bfda5f6d-a0bb-44af-900e-4e818978ea94",
+      "name": "Sticky Note a8c64e9c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        0
+      ],
+      "parameters": {
+        "content": "## WF20 — שעון נוכחות (בוט טלגרם לעובדים: AI-ERP עובדים)\nעובד שולח בבוט: כניסה / יציאה / שעות (כל הודעה אחרת או /start → הסבר על הפקודות).\n1. מזהה עובד פעיל לפי Chat ID בטבלת Employees (מי שלא רשום מקבל את ה-Chat ID שלו כדי שהמנהל ירשום אותו)\n2. קריאה אחת ל-Attendance: משמרת פתוחה + משמרות 40 הימים האחרונים\n3. כניסה → רשומה חדשה (ClockIn). יציאה → סוגר את המשמרת הפתוחה (ClockOut, השעות מחושבות בנוסחה ב-Airtable)\n4. שעות → סיכום החודש ושכר משוער לפי HourlyRate\nכניסה כפולה / יציאה בלי משמרת פתוחה מקבלות הסבר במקום רשומה שגויה.",
+        "width": 560,
+        "height": 260
+      }
+    },
+    {
+      "id": "2fbcddb7-0996-478f-bef7-c71d8d95c5f2",
+      "name": "עובד לפי Chat ID",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl2FgrAy6U9QU1Y3",
+          "cachedResultName": "Employees"
+        },
+        "filterByFormula": "=AND({ChatId} = '{{ String($('פקודה מהעובד').first().json.chatId ?? '').replace(/[^0-9-]/g, '') || 'none' }}', {Active})",
+        "returnAll": false,
+        "limit": 1,
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "e5a871a8-b775-4b0a-a349-923a612ee07a",
+      "name": "עובד פעיל?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "818e94f5-c09a-49ab-8c10-079a8c5a4fc5",
+      "name": "משמרות אחרונות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbllMbJ6c6duc7xrC",
+          "cachedResultName": "Attendance"
+        },
+        "filterByFormula": "=AND({ChatId} = '{{ String($('פקודה מהעובד').first().json.chatId ?? '').replace(/[^0-9-]/g, '') || 'none' }}', OR({ClockOut} = BLANK(), IS_AFTER({ClockIn}, DATEADD(TODAY(), -40, 'days'))))",
+        "returnAll": true,
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "0a59ed78-d1fe-41d8-b3b2-38c9f8e284dd",
+      "name": "חישוב מצב ותשובה",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Why Code: Set/IF/Summarize considered — one decision (in/out/hours × open shift) plus month totals would need 6+ glue nodes.\nconst emp = $('עובד לפי Chat ID').first().json;\nconst e = emp.fields || emp;\nconst input = $('פקודה מהעובד').first().json;\n// Buttons send \"🟢 כניסה\" etc. — keep letters/digits only so typed and tapped commands match.\nconst cmd = String(input.text ?? '').replace(/[^\\p{L}\\p{N}]/gu, '').toLowerCase();\nconst kind = ['כניסה', 'in'].includes(cmd) ? 'in' : ['יציאה', 'out'].includes(cmd) ? 'out' : ['שעות', 'hours'].includes(cmd) ? 'hours' : 'help';\nconst now = $now.setZone('Asia/Jerusalem');\nconst hm = iso => DateTime.fromISO(iso).setZone('Asia/Jerusalem').toFormat('dd/MM HH:mm');\nconst rows = $('משמרות אחרונות').all().map(i => ({ id: i.json.id, ...(i.json.fields || i.json) })).filter(r => r.ClockIn);\nconst open = rows.filter(r => !r.ClockOut).sort((a, b) => String(b.ClockIn).localeCompare(String(a.ClockIn)))[0];\nconst monthStart = now.startOf('month');\nconst closed = rows.filter(r => r.ClockOut && DateTime.fromISO(r.ClockIn) >= monthStart);\nlet monthHours = closed.reduce((s, r) => s + Number(r.Hours || 0), 0);\nconst rate = Number(e.HourlyRate || 0);\nconst first = String(e.Name || '').split(' ')[0];\nconst ils = n => '₪' + n.toLocaleString('he-IL', { maximumFractionDigits: 2 });\nlet action = 'reply', message;\nif (kind === 'in') {\n  if (open) message = `⏱️ ${first}, כבר רשומה לך כניסה מ-${hm(open.ClockIn)}. כדי לסיים משמרת לחץ 🔴 יציאה`;\n  else { action = 'create'; message = `✅ בוקר טוב ${first}! נרשמה כניסה ב-${now.toFormat('HH:mm')}. בסוף המשמרת לחץ 🔴 יציאה`; }\n} else if (kind === 'out') {\n  if (!open) message = `🤔 ${first}, אין לך משמרת פתוחה. כדי להתחיל משמרת לחץ 🟢 כניסה`;\n  else {\n    action = 'close';\n    const shift = Math.round(now.diff(DateTime.fromISO(open.ClockIn), 'minutes').minutes / 60 * 100) / 100;\n    if (DateTime.fromISO(open.ClockIn) >= monthStart) monthHours += shift;\n    message = `👋 להתראות ${first}! נרשמה יציאה ב-${now.toFormat('HH:mm')}. משמרת של ${shift} שעות.\\nסה\"כ החודש: ${Math.round(monthHours * 100) / 100} שעות`;\n  }\n} else if (kind === 'help') {\n  message = `👋 שלום ${first}! זה שעון הנוכחות של איי.איי אלקטרוניקה.\\nהשתמש בכפתורים למטה 👇\\n🟢 כניסה — תחילת משמרת\\n🔴 יציאה — סוף משמרת\\n📊 שעות — סיכום החודש ושכר משוער`;\n} else {\n  message = `📊 ${first}, החודש (${now.toFormat('MM/yyyy')}): ${Math.round(monthHours * 100) / 100} שעות ב-${closed.length} משמרות.\\nשכר משוער: ${ils(monthHours * rate)} (לפי ${ils(rate)} לשעה, לפני ניכויים)` +\n    (open ? `\\n⏱️ כרגע במשמרת מ-${hm(open.ClockIn)}` : '');\n}\nreturn [{ json: { action, message, openId: open?.id ?? '', name: e.Name, chatId: String(input.chatId) } }];\n"
+      }
+    },
+    {
+      "id": "0aa582d7-600e-4aa1-ba2d-145263758cb0",
+      "name": "פעולה",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        320
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "כניסה",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "create"
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "יציאה",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "close"
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "רק תשובה",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "reply"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "149dadc7-7a53-4523-ae82-f3044e821dc7",
+      "name": "רישום כניסה",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        160
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbllMbJ6c6duc7xrC",
+          "cachedResultName": "Attendance"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Employee": "={{ $json.name }}",
+            "ChatId": "={{ $json.chatId }}",
+            "ClockIn": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Employee",
+              "displayName": "Employee",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ChatId",
+              "displayName": "ChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ClockIn",
+              "displayName": "ClockIn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "1dc58db9-6ab2-470e-a6f3-952385708dc9",
+      "name": "תשובה לעובד",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        320
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "message",
+              "type": "string",
+              "value": "={{ $('חישוב מצב ותשובה').first().json.message }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "235c8ff4-4066-4dfd-841c-e15faddded7c",
+      "name": "רישום יציאה",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbllMbJ6c6duc7xrC",
+          "cachedResultName": "Attendance"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.openId }}",
+            "ClockOut": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "ClockOut",
+              "displayName": "ClockOut",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "81921f32-4877-407e-8658-fea0c303ed91",
+      "name": "תשובה — לא רשום כעובד",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        600
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "m1",
+              "name": "message",
+              "type": "string",
+              "value": "=🙂 אינך רשום כעובד פעיל בשעון הנוכחות.\nכדי להירשם, שלח למנהל את מזהה הצ'אט שלך: {{ String($('פקודה מהעובד').first().json.chatId ?? '').replace(/[^0-9-]/g, '') || 'none' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "96a63cce-d1f0-4b4a-af29-0af9ac37e8d8",
+      "name": "הודעה מעובד",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        400
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "webhookId": "17ad34a8-ca92-4e78-ae4d-75cae3a14729",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP עובדים"
+        }
+      }
+    },
+    {
+      "id": "ea2bc753-b977-4aa7-8695-c2413ba35b9b",
+      "name": "פקודה מהעובד",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "chatId",
+              "type": "string",
+              "value": "={{ String($json.message?.chat?.id ?? '') }}"
+            },
+            {
+              "id": "c2",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.message?.text ?? '' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "37583373-0c5b-40ee-8088-47f175796db5",
+      "name": "שליחת תשובה לעובד",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        420
+      ],
+      "parameters": {
+        "chatId": "={{ $('פקודה מהעובד').first().json.chatId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "replyMarkup": "replyKeyboard",
+        "replyKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🟢 כניסה"
+                  },
+                  {
+                    "text": "🔴 יציאה"
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📊 שעות"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "replyKeyboardOptions": {
+          "resize_keyboard": true
+        }
+      },
+      "webhookId": "64e843d1-7f72-453b-a85f-cc0d54893200",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP עובדים"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "עובד לפי Chat ID": {
+      "main": [
+        [
+          {
+            "node": "עובד פעיל?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "עובד פעיל?": {
+      "main": [
+        [
+          {
+            "node": "משמרות אחרונות",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה — לא רשום כעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "משמרות אחרונות": {
+      "main": [
+        [
+          {
+            "node": "חישוב מצב ותשובה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חישוב מצב ותשובה": {
+      "main": [
+        [
+          {
+            "node": "פעולה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "פעולה": {
+      "main": [
+        [
+          {
+            "node": "רישום כניסה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "רישום יציאה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תשובה לעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "רישום כניסה": {
+      "main": [
+        [
+          {
+            "node": "תשובה לעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "רישום יציאה": {
+      "main": [
+        [
+          {
+            "node": "תשובה לעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הודעה מעובד": {
+      "main": [
+        [
+          {
+            "node": "פקודה מהעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "פקודה מהעובד": {
+      "main": [
+        [
+          {
+            "node": "עובד לפי Chat ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תשובה לעובד": {
+      "main": [
+        [
+          {
+            "node": "שליחת תשובה לעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תשובה — לא רשום כעובד": {
+      "main": [
+        [
+          {
+            "node": "שליחת תשובה לעובד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}

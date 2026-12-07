@@ -1,0 +1,846 @@
+{
+  "name": "WF8 — הפקת מסמך חשבונית (PDF + מייל)",
+  "nodes": [
+    {
+      "id": "93160a5a-5796-468a-9e9b-cb72cdeffcc1",
+      "name": "Sticky Note 9ff7ebad",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -60
+      ],
+      "parameters": {
+        "content": "## WF8 — הפקת מסמך החשבונית (PDF אמיתי)\nנקרא מ-WF14 (התור) רק אחרי ש-WF1 אימת ומיספר.\n\n1. תבנית HTML בעברית RTL (טבלאות + סגנון בשורה — כך Google Docs ממיר נאמן)\n2. תיקיות **שנה ← חודש** בדרייב (WF15) — שמירה 7 שנים\n3. HTML ← Google Doc ← **PDF** ← נשמר בתיקיית החודש; הטיוטה נמחקת\n4. Airtable: Status=Issued + קישור; הזמנה מקושרת ← Invoiced\n5. **מייל ללקוח** עם ה-PDF מצורף (Gmail)\n\nכל צומת חיצוני מנסה שוב (retry). כשל ← WF14 מסמן Error + משימה.",
+        "color": 4,
+        "width": 640,
+        "height": 300
+      }
+    },
+    {
+      "id": "37b49e5c-dbe6-4f94-84a9-8f7779f8d2f7",
+      "name": "נקרא מ-WF14 (חשבונית מאומתת)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "InvoiceNumber",
+              "type": "string"
+            },
+            {
+              "name": "DocType",
+              "type": "string"
+            },
+            {
+              "name": "IssueDate",
+              "type": "string"
+            },
+            {
+              "name": "CustomerId",
+              "type": "string"
+            },
+            {
+              "name": "CustomerName",
+              "type": "string"
+            },
+            {
+              "name": "BusinessId",
+              "type": "string"
+            },
+            {
+              "name": "City",
+              "type": "string"
+            },
+            {
+              "name": "Email",
+              "type": "string"
+            },
+            {
+              "name": "OrderNumber",
+              "type": "string"
+            },
+            {
+              "name": "OrderId",
+              "type": "string"
+            },
+            {
+              "name": "Items",
+              "type": "string"
+            },
+            {
+              "name": "Amount",
+              "type": "number"
+            },
+            {
+              "name": "VatAmount",
+              "type": "number"
+            },
+            {
+              "name": "Total",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f3b0666d-c49c-40ed-b5e2-2fba2d6a8da3",
+      "name": "בניית HTML מהתבנית",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "h",
+              "name": "html",
+              "type": "string",
+              "value": "=<html lang=\"he\" dir=\"rtl\"><head><meta charset=\"utf-8\"><title>{{ $json.InvoiceNumber }}</title></head>\n<body dir=\"rtl\" style=\"font-family:Arial;color:#1c2024\">\n<table width=\"100%\" dir=\"rtl\" border=\"0\" style=\"border-collapse:collapse;border:none\"><tr>\n<td style=\"background:#0E3B2E;padding:16px 18px;color:#ffffff;vertical-align:top;border:none\">\n<p style=\"margin:0;font-size:18pt;font-weight:bold;color:#ffffff\">איי.איי אלקטרוניקה בע\"מ</p>\n<p style=\"margin:4px 0 0;font-size:9pt;color:#cfe0d8\">ח.פ 515678923 | רחוב הברזל 30, תל אביב | 03-555-1234 | billing@ai-electronics.co.il</p></td>\n<td style=\"background:#0E3B2E;padding:16px 18px;vertical-align:top;text-align:left;border:none\">\n<p style=\"margin:0;font-size:15pt;font-weight:bold;color:#C98A3D\">{{ $json.DocType === 'TaxInvoiceReceipt' ? 'חשבונית מס / קבלה' : 'חשבונית מס' }}</p>\n<p style=\"margin:4px 0 0;font-size:11pt;color:#ffffff\">מספר {{ $json.InvoiceNumber }}</p>\n<p style=\"margin:2px 0 0;font-size:9pt;color:#cfe0d8\">מקור</p></td></tr></table>\n<p style=\"font-size:4pt\">&nbsp;</p>\n<table width=\"100%\" dir=\"rtl\" border=\"0\" style=\"border-collapse:collapse;border:none\"><tr>\n<td style=\"vertical-align:top;padding:4px 0;font-size:10pt;border:none\">\n<p style=\"margin:0;font-size:9pt;color:#5b6b64\">לכבוד</p>\n<p style=\"margin:2px 0;font-size:12pt;font-weight:bold\">{{ $json.CustomerName }}</p>\n{{ $json.BusinessId ? '<p style=\"margin:0\">ח.פ / ע.מ ' + $json.BusinessId + '</p>' : '' }}\n<p style=\"margin:0\">{{ [$json.City, $json.Email].filter(Boolean).join(' | ') }}</p></td>\n<td style=\"vertical-align:top;padding:4px 0;font-size:10pt;text-align:left;border:none\">\n<p style=\"margin:0\">תאריך: <b>{{ String($json.IssueDate).split('-').reverse().join('/') }}</b></p>\n{{ $json.OrderNumber ? '<p style=\"margin:0\">הזמנה: ' + $json.OrderNumber + '</p>' : '' }}\n<p style=\"margin:0\">לקוח: {{ $json.CustomerId }}</p></td></tr></table>\n<p style=\"font-size:4pt\">&nbsp;</p>\n<table width=\"100%\" dir=\"rtl\" style=\"border-collapse:collapse\">\n<colgroup><col style=\"width:6%\"><col style=\"width:46%\"><col style=\"width:10%\"><col style=\"width:19%\"><col style=\"width:19%\"></colgroup>\n<tr><th width=\"6%\" style=\"width:6%;padding:7px 8px;background:#e9efec;color:#0E3B2E;font-size:9pt;font-weight:bold;text-align:right\">#</th><th width=\"46%\" style=\"width:46%;padding:7px 8px;background:#e9efec;color:#0E3B2E;font-size:9pt;font-weight:bold;text-align:right\">תיאור</th><th width=\"10%\" style=\"width:10%;padding:7px 8px;background:#e9efec;color:#0E3B2E;font-size:9pt;font-weight:bold;text-align:left\">כמות</th><th width=\"19%\" style=\"width:19%;padding:7px 8px;background:#e9efec;color:#0E3B2E;font-size:9pt;font-weight:bold;text-align:left\">מחיר ליחידה כולל מע\"מ (₪)</th><th width=\"19%\" style=\"width:19%;padding:7px 8px;background:#e9efec;color:#0E3B2E;font-size:9pt;font-weight:bold;text-align:left\">סה\"כ כולל מע\"מ (₪)</th></tr>\n{{ JSON.parse($json.Items).map((it, i) => '<tr><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt\">' + (i + 1) + '</td><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt\">' + it.name + '</td><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt;text-align:left\">' + it.qty + '</td><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt;text-align:left\">' + Number(it.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt;text-align:left\">' + (it.qty * it.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td></tr>').join('') }}\n</table>\n<p style=\"font-size:4pt\">&nbsp;</p>\n<table width=\"45%\" dir=\"rtl\" style=\"border-collapse:collapse\">\n<tr><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt\">סכום לפני מע\"מ</td><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt;text-align:left\">{{ Number($json.Amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</td></tr>\n<tr><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt\">מע\"מ 18%</td><td style=\"padding:7px 8px;border-bottom:1px solid #d9dfdc;font-size:10pt;text-align:left\">{{ Number($json.VatAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</td></tr>\n<tr><td style=\"padding:9px 8px;background:#0E3B2E;color:#ffffff;font-weight:bold;font-size:12pt\">סה\"כ לתשלום</td><td style=\"padding:9px 8px;background:#0E3B2E;color:#ffffff;font-weight:bold;font-size:12pt;text-align:left\">₪ {{ Number($json.Total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</td></tr>\n</table>\n{{ $json.DocType === 'TaxInvoiceReceipt' ? '<p style=\"margin:10px 0 0;font-size:10pt;color:#0E3B2E\"><b>התקבל תשלום מלא</b> בסך ₪ ' + Number($json.Total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' — תודה!</p>' : '<p style=\"margin:10px 0 0;font-size:10pt\">לתשלום עד 30 יום מתאריך החשבונית.</p>' }}\n<p style=\"margin:28px 0 0;font-size:8pt;color:#7a8a83\">מסמך ממוחשב שהופק אוטומטית במערכת AI-ERP. המסמך נשמר בארכיון למשך 7 שנים כנדרש בחוק.</p>\n</body></html>"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a0cb7867-c26f-4da4-b661-d97b885f85d6",
+      "name": "תיקיית שנה (WF15)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "yfJn0I7HbGvGvilT",
+          "cachedResultName": "WF15 — תיקייה בדרייב (מצא או צור)"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "parentId": "YOUR_INVOICES_DRIVE_FOLDER_ID",
+            "name": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.IssueDate.slice(0, 4) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "parentId",
+              "displayName": "parentId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "8ef4b01b-3b45-4653-ab8a-944703d214e8",
+      "name": "תיקיית חודש (WF15)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "yfJn0I7HbGvGvilT",
+          "cachedResultName": "WF15 — תיקייה בדרייב (מצא או צור)"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "parentId": "={{ $json.folderId }}",
+            "name": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.IssueDate.slice(5, 7) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "parentId",
+              "displayName": "parentId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "d82b87cd-3f52-40ac-bbdc-d7b2fdfbbcf4",
+      "name": "HTML ← Google Doc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "multipart/related; boundary=aierp_part",
+        "body": "={{ ['--aierp_part', 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify({ name: $('בניית HTML מהתבנית').first().json.InvoiceNumber + ' (טיוטת המרה)', mimeType: 'application/vnd.google-apps.document', parents: [$json.folderId] }), '--aierp_part', 'Content-Type: text/html; charset=UTF-8', '', $('בניית HTML מהתבנית').first().json.html, '--aierp_part--', ''].join('\\r\\n') }}",
+        "options": {}
+      },
+      "notes": "Why HTTP: the Google Drive node cannot upload with conversion (HTML → Google Doc). Drive API multipart upload with mimeType google-apps.document does it in one call.",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "96cf4e14-2863-4969-8f90-397aef86d80e",
+      "name": "ייצוא ל-PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf"
+            }
+          },
+          "fileName": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.InvoiceNumber }}.pdf"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "8508c9da-0862-4eaa-b57f-8003f04a3770",
+      "name": "שמירת PDF בתיקיית החודש",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.InvoiceNumber }} — {{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.CustomerName }}.pdf",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('תיקיית חודש (WF15)').first().json.folderId }}"
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "26086cc8-6eb8-4ffc-818a-7722ff9c403d",
+      "name": "מחיקת טיוטת ההמרה",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('HTML ← Google Doc').first().json.id }}"
+        },
+        "options": {
+          "deletePermanently": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "1501f0c9-2da9-4b25-b3a9-2b4c529adbb1",
+      "name": "חשבונית ← Issued + קישור",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.id }}",
+            "PdfUrl": "={{ $('שמירת PDF בתיקיית החודש').first().json.webViewLink }}",
+            "Status": "Issued"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "PdfUrl",
+              "displayName": "PdfUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "1c0da5a4-63db-4b4d-9fc7-91b6228f8d1c",
+      "name": "מקושרת להזמנה?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ /^rec[A-Za-z0-9]{14}$/.test($('נקרא מ-WF14 (חשבונית מאומתת)').first().json.OrderId ?? \"\") }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7ff0b598-5cc1-4064-be65-0cc631083802",
+      "name": "הזמנה ← Invoiced",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblE8iVoHzBqEuZuW",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.OrderId }}",
+            "Status": "Invoiced"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "7cbc81fa-39db-49f8-81ff-464be808da46",
+      "name": "יש מייל ללקוח?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.Email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2d73fa9c-71ec-44d7-81aa-ba6245e9af7e",
+      "name": "הורדת ה-PDF לצירוף",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('שמירת PDF בתיקיית החודש').first().json.id }}"
+        },
+        "options": {
+          "fileName": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.InvoiceNumber }}.pdf"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "2c3ea44e-c002-4ce3-b54d-a0fa177e7b22",
+      "name": "שליחת החשבונית ללקוח",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.Email }}",
+        "subject": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.DocType === 'TaxInvoiceReceipt' ? 'חשבונית מס / קבלה' : 'חשבונית מס' }} {{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.InvoiceNumber }} — איי.איי אלקטרוניקה",
+        "emailType": "html",
+        "message": "=<div dir=\"rtl\" style=\"font-family:Arial,sans-serif;font-size:15px;color:#1c2024;line-height:1.6\"><p>שלום {{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.CustomerName }},</p><p>מצורפת {{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.DocType === 'TaxInvoiceReceipt' ? 'חשבונית מס / קבלה' : 'חשבונית מס' }} מספר <b>{{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.InvoiceNumber }}</b> מתאריך {{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.IssueDate.split('-').reverse().join('/') }}{{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.OrderNumber ? ' עבור הזמנה ' + $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.OrderNumber : '' }}.</p><p>סה\"כ: <b>₪ {{ Number($('נקרא מ-WF14 (חשבונית מאומתת)').first().json.Total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</b> (כולל מע\"מ 18%).</p><p>תודה שבחרת בנו,<br>צוות איי.איי אלקטרוניקה<br>03-555-1234</p></div>",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "איי.איי אלקטרוניקה — חשבונות",
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "webhookId": "925a7ad3-41c1-4cda-b201-6cd1c89266cc",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "nadavstudent1"
+        }
+      }
+    },
+    {
+      "id": "00184bb4-4b50-4b62-991a-9a48c870b4a0",
+      "name": "תוצאה — הופקה",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3080,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o1",
+              "name": "ok",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "o2",
+              "name": "InvoiceNumber",
+              "type": "string",
+              "value": "={{ $('נקרא מ-WF14 (חשבונית מאומתת)').first().json.InvoiceNumber }}"
+            },
+            {
+              "id": "o3",
+              "name": "PdfUrl",
+              "type": "string",
+              "value": "={{ $('שמירת PDF בתיקיית החודש').first().json.webViewLink }}"
+            },
+            {
+              "id": "o4",
+              "name": "emailed",
+              "type": "boolean",
+              "value": "={{ $('שליחת החשבונית ללקוח').isExecuted }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "נקרא מ-WF14 (חשבונית מאומתת)": {
+      "main": [
+        [
+          {
+            "node": "בניית HTML מהתבנית",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "בניית HTML מהתבנית": {
+      "main": [
+        [
+          {
+            "node": "תיקיית שנה (WF15)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תיקיית שנה (WF15)": {
+      "main": [
+        [
+          {
+            "node": "תיקיית חודש (WF15)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תיקיית חודש (WF15)": {
+      "main": [
+        [
+          {
+            "node": "HTML ← Google Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML ← Google Doc": {
+      "main": [
+        [
+          {
+            "node": "ייצוא ל-PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ייצוא ל-PDF": {
+      "main": [
+        [
+          {
+            "node": "שמירת PDF בתיקיית החודש",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "שמירת PDF בתיקיית החודש": {
+      "main": [
+        [
+          {
+            "node": "מחיקת טיוטת ההמרה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מחיקת טיוטת ההמרה": {
+      "main": [
+        [
+          {
+            "node": "חשבונית ← Issued + קישור",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבונית ← Issued + קישור": {
+      "main": [
+        [
+          {
+            "node": "מקושרת להזמנה?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מקושרת להזמנה?": {
+      "main": [
+        [
+          {
+            "node": "הזמנה ← Invoiced",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "יש מייל ללקוח?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הזמנה ← Invoiced": {
+      "main": [
+        [
+          {
+            "node": "יש מייל ללקוח?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יש מייל ללקוח?": {
+      "main": [
+        [
+          {
+            "node": "הורדת ה-PDF לצירוף",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תוצאה — הופקה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הורדת ה-PDF לצירוף": {
+      "main": [
+        [
+          {
+            "node": "שליחת החשבונית ללקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "שליחת החשבונית ללקוח": {
+      "main": [
+        [
+          {
+            "node": "תוצאה — הופקה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}

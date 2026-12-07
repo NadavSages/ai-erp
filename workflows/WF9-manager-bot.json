@@ -1,0 +1,792 @@
+{
+  "name": "WF9 — בוט המנהל (טלגרם)",
+  "nodes": [
+    {
+      "id": "c7927b58-f4fe-4723-807d-ef22982766a3",
+      "name": "Sticky Note cb637e29",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -140
+      ],
+      "parameters": {
+        "content": "## WF9 — בוט המנהל בטלגרם (סוכן AI על נתוני Airtable)\n**אבטחה:** רק ה-Chat ID של הבעלים עובר (צומת \"זה הבעלים?\"); כל אחד אחר מקבל \"אין הרשאה\".\n\nהסוכן (gpt-5.4) קורא את Invoices / Leads / Tasks / Products לפי הצורך ועונה: \"מה ההכנסות?\", \"כמה חשבוניות בשגיאה?\", \"מה המשימות הפתוחות?\". יכול גם לפתוח משימה.\nזיכרון: Postgres. תקלה בסוכן ← הודעה לבעלים עם השגיאה.",
+        "color": 3,
+        "width": 620,
+        "height": 300
+      }
+    },
+    {
+      "id": "6d2b4bda-7d3a-47d1-8dc1-971f18172df0",
+      "name": "הודעה לבוט המנהל",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "webhookId": "7812cb35-a70e-4fa0-b387-8be715156a85",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "d5eee62c-6409-4910-82fc-9107d85292ca",
+      "name": "זה הבעלים?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.message.chat.id) }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "YOUR_OWNER_CHAT_ID"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "5715e654-d8f7-4054-a3f6-a1d4573a2435",
+      "name": "סוכן המנהל",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        460,
+        200
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ ({\n  '/start': 'שלום! הצג את עצמך במשפט אחד והסבר שאפשר ללחוץ על הכפתורים למטה או לשאול כל שאלה על העסק.',\n  '📊 סיכום היום': 'תן לי סיכום של היום: הזמנות חדשות, חשבוניות שהופקו, לידים חדשים ושגיאות פתוחות.',\n  '💰 הכנסות החודש': 'מה ההכנסות שהופקו החודש (כולל מע\"מ) וכמה חשבוניות נספרו?',\n  '🧾 כסף פתוח לגבייה': 'אילו חשבוניות מס עדיין לא שולמו ומה הסכום הכולל לגבייה?',\n  '🧲 לידים חדשים': 'אילו לידים ממתינים לטיפול (New / Contacted) ומי השיבו (Replied)?',\n  '✅ משימות פתוחות': 'מה המשימות הפתוחות?',\n  '⚠️ שגיאות פתוחות': 'יש שגיאות פתוחות באוטומציות או חשבוניות ב-Error? מה צריך לתקן?'\n})[$json.message.text] ?? $json.message.text }}",
+        "options": {
+          "systemMessage": "=את/ה העוזר/ת האישי/ת של בעל העסק איי.איי אלקטרוניקה, מערכת AI-ERP. מדברים רק עם הבעלים, בטלגרם.\nהיום: {{ $now.setZone('Asia/Jerusalem').toFormat('cccc dd/MM/yyyy', { locale: 'he' }) }}.\n\nכלים (כל קריאה = פנייה אחת ל-Airtable, יש מכסה חודשית — קרא רק את מה שצריך, ופעם אחת לכל טבלה בשאלה):\n- invoices: חשבוניות — InvoiceNumber, CustomerId, CustomerName, IssueDate, DocType (TaxInvoice = חשבונית מס, TaxInvoiceReceipt = חשבונית מס/קבלה), Paid, OrderNumber, Amount (לפני מע\"מ), VatAmount, Total (כולל מע\"מ), Status (Queued = בתור, Validated = קיבלה מספר, Issued = הופקה ונשלחה, Error = נדחתה).\n- orders: הזמנות — OrderNumber, CustomerId, OrderDate, Items, Amount (לפני מע\"מ), Status (New = ממתינה לחשבונית, Paid = שולמה וממתינה לחשבונית, Invoiced = הופקה לה חשבונית, Cancelled). Invoiced לא אומר שלא שולם — האם שולם נקבע רק לפי Paid בחשבונית.\n- customers: לקוחות — CustomerId, Name, Email, City.\n- leads: לידים — Name, Email, Company, Status (New / Duplicate / Contacted / Replied).\n- tasks: משימות — Title, Status (Open / Done).\n- products: מוצרים — Name, Category, Price, InStock.\n- error_log: שגיאות באוטומציות — Workflow, Node, Message, Status (Open / Resolved).\n- create_task: פותח משימה חדשה ב-Tasks (רק כשהבעלים מבקש במפורש).\n\nכללים:\n1. כל מספר בתשובה מחושב מנתוני הכלים — אל תנחש. הכנסות שהופקו = סכום Total של חשבוניות Validated או Issued (Queued ו-Error לא נספרות); ציין כמה חשבוניות נספרו. מכירות לפי תקופה = סכום Amount של הזמנות Paid/Invoiced לפי OrderDate (לפני מע\"מ). \"המוצר הכי נמכר\" = סכום הכמויות ב-Items של הזמנות Paid/Invoiced.\n2. כסף פתוח לגבייה = חשבוניות מס (DocType=TaxInvoice) שהופקו ו-Paid לא מסומן.\n3. כשיש פער (למשל הזמנה בלי חשבונית, חשבונית ב-Error, ירידה במכירות) — בדוק את error_log ואת המשימות ונסה לקשר: \"חסרה חשבונית ל-ORD-x כי הייתה שגיאה ב-WF8\". אם אין הסבר בנתונים — אמור זאת.\n4. בסוף כל תשובה עניינית הוסף שורת \"💡\" אחת עם תובנה או פעולה מומלצת, רק אם היא נובעת מהנתונים.\n5. סכומים בשקלים עם ₪ ופסיקים. אם נתון חסר או שהטבלה ריקה — אמור זאת.\n6. תשובה קצרה וברורה בעברית: שורה מסכמת ואז עד 5 נקודות. טקסט רגיל, בלי Markdown ובלי HTML.",
+          "maxIterations": 15
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "0cc07881-35ff-4a34-b2b7-7d121a97af6b",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        340,
+        540
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "fc70c4da-1c62-429d-8415-73835e446608",
+      "name": "זיכרון שיחה (Postgres)",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        540
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=tg-manager-{{ $('הודעה לבוט המנהל').item.json.message.chat.id }}",
+        "tableName": "ai_erp_chat_histories",
+        "contextWindowLength": 10
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "05409a0c-b178-4e61-a53d-213659cfd061",
+      "name": "invoices",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        540
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל החשבוניות (מספר, לקוח, תאריך, סוג מסמך, שולם, הזמנה, סכום, מע\"מ, סה\"כ, סטטוס). Use for revenue, VAT, unpaid invoices and invoice status questions.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "InvoiceNumber",
+            "CustomerId",
+            "CustomerName",
+            "IssueDate",
+            "DocType",
+            "Paid",
+            "OrderNumber",
+            "Amount",
+            "VatAmount",
+            "Total",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "3cfc3409-2161-4ad1-bcd0-d8842f9ad623",
+      "name": "leads",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        540
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל הלידים (שם, מייל, חברה, סטטוס). Use for sales pipeline questions.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Name",
+            "Email",
+            "Company",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "b467c8b3-dbb0-439b-af84-582b64944691",
+      "name": "tasks",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        540
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל המשימות (כותרת, סטטוס). Use for open tasks and errors to fix.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Title",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "406400a2-5efb-40ac-814f-256edfd51568",
+      "name": "products",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        540
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל המוצרים (שם, קטגוריה, מחיר, במלאי). Use for stock and catalog questions.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblHm429K6BmDL2xV",
+          "cachedResultName": "Products"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Name",
+            "Category",
+            "Price",
+            "InStock"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "2ef46ed5-5681-467f-8266-97885a84bdd8",
+      "name": "create_task",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1180,
+        540
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "פותח משימה חדשה בטבלת Tasks בסטטוס Open. Only when the owner explicitly asks to add a task.",
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "={{ $fromAI('Title', 'כותרת המשימה בעברית, קצרה וברורה', 'string') }}",
+            "Status": "Open"
+          },
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "c39c1617-fe7e-49e2-ace3-28218ef505e6",
+      "name": "הודעת תקלה לבעלים",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        820,
+        360
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "text": "=⚠️ הסוכן נכשל: {{ $json.error?.message ?? 'שגיאה לא ידועה' }}. אם זה Airtable 429 — נגמרה מכסת הפניות החודשית.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "2c194dc1-92f4-4e56-9617-48e50ce3a83d",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "6077a585-70c0-42b2-b871-856e1bd40921",
+      "name": "אין הרשאה",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        460,
+        420
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "הבוט הזה פרטי ומיועד להנהלת איי.איי אלקטרוניקה בלבד. לשירות לקוחות: 03-555-1234.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "e19cca10-025a-4711-91d0-f093e5c97f36",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "6d600eba-72f1-496a-8e1b-9ebbad22c223",
+      "name": "תשובה לבעלים",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        820,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "replyMarkup": "replyKeyboard",
+        "replyKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📊 סיכום היום"
+                  },
+                  {
+                    "text": "💰 הכנסות החודש"
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🧾 כסף פתוח לגבייה"
+                  },
+                  {
+                    "text": "🧲 לידים חדשים"
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ משימות פתוחות"
+                  },
+                  {
+                    "text": "⚠️ שגיאות פתוחות"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "replyKeyboardOptions": {
+          "resize_keyboard": true
+        }
+      },
+      "webhookId": "ddb3555d-0914-473f-aefc-392a41338bcf",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "611f90ca-cdcc-442b-b726-ffe21e45319e",
+      "name": "orders",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        560
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל ההזמנות (מספר, לקוח, תאריך, פריטים כ-JSON, סכום לפני מע\"מ, סטטוס). Use for sales by period, best-selling products and orders waiting for an invoice.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblE8iVoHzBqEuZuW",
+          "cachedResultName": "Orders"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "OrderNumber",
+            "CustomerId",
+            "OrderDate",
+            "Items",
+            "Amount",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "45a032c4-fe1f-4c92-b286-5d99fc3348bd",
+      "name": "customers",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        560
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את כל הלקוחות (מספר לקוח, שם, מייל, עיר). Use to turn a CustomerId into a name or to answer questions about customers.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblNkjIDUKkwHmyzH",
+          "cachedResultName": "Customers"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "CustomerId",
+            "Name",
+            "Email",
+            "City"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "b4f98a0f-624b-4e39-ab16-eae30418d89b",
+      "name": "error_log",
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.2,
+      "position": [
+        1420,
+        560
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "מחזיר את השגיאות הפתוחות באוטומציות (workflow, צומת, הודעה). Use when something is missing or failed, to explain why.",
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblZnxXd72fNqovqk",
+          "cachedResultName": "ErrorLog"
+        },
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Workflow",
+            "Node",
+            "Message",
+            "Status"
+          ]
+        },
+        "filterByFormula": "{Status} = 'Open'"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "הודעה לבוט המנהל": {
+      "main": [
+        [
+          {
+            "node": "זה הבעלים?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "זה הבעלים?": {
+      "main": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "אין הרשאה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סוכן המנהל": {
+      "main": [
+        [
+          {
+            "node": "תשובה לבעלים",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "הודעת תקלה לבעלים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "זיכרון שיחה (Postgres)": {
+      "ai_memory": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "invoices": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "leads": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "products": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "orders": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "customers": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "error_log": {
+      "ai_tool": [
+        [
+          {
+            "node": "סוכן המנהל",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}

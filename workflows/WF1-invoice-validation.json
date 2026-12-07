@@ -1,0 +1,692 @@
+{
+  "name": "WF1 — אימות ומספור חשבונית",
+  "nodes": [
+    {
+      "id": "15d8d002-1eda-49f2-a416-b85e03aac5c6",
+      "name": "Sticky Note 9e15af5b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -80
+      ],
+      "parameters": {
+        "content": "## WF1 — אימות ומספור חשבונית\nנקרא מ-WF14 (התור) לכל חשבונית בתורה.\n\n1. איתור הלקוח ב-Customers (שם, ח.פ, מייל)\n2. **בדיקת חוקיות**: לקוח קיים, פריטים תקינים, סכום > 0, מע\"מ 18%\n3. **מספור אטומי ב-Postgres**: מספר רץ בלי כפילויות, **אסור לאחור בזמן** ולא לעתיד. ניסיון חוזר מקבל את אותו מספר.\n4. תקין ← Validated + מספר ב-Airtable\n5. נדחה ← Status=Error + משימה לבעלים",
+        "color": 5,
+        "width": 620,
+        "height": 290
+      }
+    },
+    {
+      "id": "31a62f47-716a-448b-8391-850783d89314",
+      "name": "נקרא מ-WF14 (חשבונית מהתור)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "queueId",
+              "type": "number"
+            },
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "CustomerId",
+              "type": "string"
+            },
+            {
+              "name": "Items",
+              "type": "string"
+            },
+            {
+              "name": "IssueDate",
+              "type": "string"
+            },
+            {
+              "name": "DocType",
+              "type": "string"
+            },
+            {
+              "name": "OrderId",
+              "type": "string"
+            },
+            {
+              "name": "OrderNumber",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0ea3c463-ae3c-414d-9687-f202a1282e41",
+      "name": "איתור הלקוח",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblNkjIDUKkwHmyzH",
+          "cachedResultName": "Customers"
+        },
+        "filterByFormula": "={CustomerId} = '{{ String($json.CustomerId ?? '').replace(/[^A-Za-z0-9-]/g, '') }}'",
+        "returnAll": false,
+        "limit": 1,
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "044fc023-9a26-4366-b8de-750ffd57bdb4",
+      "name": "בדיקת חוקיות",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Why Code: several business rules + item normalization + VAT math in one place — IF/Set would need 6+ nodes and still couldn't loop over items.\n// Item prices are VAT-inclusive (like the catalog and the website): Total = Σ qty×price, VAT is extracted from it (18/118).\nconst inp = $('נקרא מ-WF14 (חשבונית מהתור)').first().json;\nconst c = $input.first().json;\nconst cust = c.fields ?? c;\nconst errors = [];\nif (!cust.CustomerId) errors.push(`לקוח ${inp.CustomerId || '(חסר)'} לא נמצא בטבלת Customers`);\nlet items = [];\ntry {\n  items = typeof inp.Items === 'string' ? JSON.parse(inp.Items || '[]') : (inp.Items || []);\n} catch (e) {\n  errors.push('רשימת הפריטים אינה JSON תקין');\n}\nif (!Array.isArray(items)) items = [];\nitems = items.map((it) => ({ name: String(it.name ?? '').trim(), qty: Number(it.qty), price: Math.round(Number(it.price) * 100) / 100 }));\nif (!items.length) errors.push('אין פריטים בחשבונית');\nitems.forEach((it, i) => {\n  if (!it.name || !(it.qty > 0) || !(it.price >= 0)) errors.push(`פריט ${i + 1} לא תקין (שם, כמות > 0, מחיר ≥ 0)`);\n});\nconst total = Math.round(items.reduce((s, it) => s + it.qty * it.price, 0) * 100) / 100;\nif (!(total > 0)) errors.push('סכום החשבונית חייב להיות גדול מ-0');\nconst today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });\nconst issueDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(inp.IssueDate || '') ? inp.IssueDate : today;\nconst vat = Math.round(total * 18 / 118 * 100) / 100;\nreturn [{ json: {\n  valid: errors.length === 0, reason: errors.join(' · '),\n  queueId: inp.queueId, id: inp.id, CustomerId: inp.CustomerId,\n  CustomerName: cust.Name ?? '', BusinessId: String(cust.BusinessId ?? ''), City: cust.City ?? '', Email: cust.Email ?? '',\n  OrderId: inp.OrderId ?? '', OrderNumber: inp.OrderNumber ?? '',\n  DocType: inp.DocType === 'TaxInvoiceReceipt' ? 'TaxInvoiceReceipt' : 'TaxInvoice',\n  IssueDate: issueDate, Items: JSON.stringify(items),\n  Amount: Math.round((total - vat) * 100) / 100, VatAmount: vat, Total: total,\n} }];\n"
+      }
+    },
+    {
+      "id": "1fb32382-d060-4066-9356-8b6e93d85d89",
+      "name": "תקינה?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "de66faab-fa31-4065-ae15-2acb75078248",
+      "name": "מספור אטומי (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Atomic numbering: one row counter, no backdating, no future dates; a retry reuses the number already stored on the queue row\nWITH existing AS (\n  SELECT invoice_number FROM invoice_queue WHERE id = $2::bigint AND invoice_number IS NOT NULL\n), n AS (\n  UPDATE invoice_counter SET last_number = last_number + 1, last_issue_date = $1::date\n  WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM existing)\n    AND $1::date >= last_issue_date\n    AND $1::date <= (now() AT TIME ZONE 'Asia/Jerusalem')::date\n  RETURNING last_number\n), q AS (\n  UPDATE invoice_queue SET invoice_number = (SELECT last_number FROM n)\n  WHERE id = $2::bigint AND EXISTS (SELECT 1 FROM n)\n  RETURNING invoice_number\n), num AS (\n  SELECT COALESCE((SELECT invoice_number FROM existing), (SELECT invoice_number FROM q)) AS invoice_number\n)\nSELECT num.invoice_number,\n       CASE WHEN num.invoice_number IS NULL THEN NULL ELSE 'INV-' || lpad(num.invoice_number::text, 5, '0') END AS invoice_label,\n       (SELECT to_char(last_issue_date, 'DD/MM/YYYY') FROM invoice_counter WHERE id = 1) AS last_issue_date\nFROM num;\n",
+        "options": {
+          "queryReplacement": "={{ $json.IssueDate }},{{ $json.queueId }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "d6b107a3-4eee-4eb7-b4aa-d21c774c219c",
+      "name": "קיבלה מספר?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.invoice_label }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0b512b26-5da1-4013-89a0-c0ee71074f4b",
+      "name": "חשבונית ← Validated + מספר",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('בדיקת חוקיות').first().json.id }}",
+            "InvoiceNumber": "={{ $json.invoice_label }}",
+            "Status": "Validated",
+            "CustomerName": "={{ $('בדיקת חוקיות').first().json.CustomerName }}",
+            "Items": "={{ $('בדיקת חוקיות').first().json.Items }}",
+            "IssueDate": "={{ $('בדיקת חוקיות').first().json.IssueDate }}",
+            "DocType": "={{ $('בדיקת חוקיות').first().json.DocType }}",
+            "Amount": "={{ $('בדיקת חוקיות').first().json.Amount }}",
+            "VatAmount": "={{ $('בדיקת חוקיות').first().json.VatAmount }}",
+            "Total": "={{ $('בדיקת חוקיות').first().json.Total }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "InvoiceNumber",
+              "displayName": "InvoiceNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CustomerName",
+              "displayName": "CustomerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items",
+              "displayName": "Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "IssueDate",
+              "displayName": "IssueDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DocType",
+              "displayName": "DocType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "VatAmount",
+              "displayName": "VatAmount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total",
+              "displayName": "Total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "68a35205-7f14-4599-b4bf-8615f71430d4",
+      "name": "תוצאה — מאומתת וממוספרת",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify(Object.assign({ ok: true, InvoiceNumber: $('מספור אטומי (Postgres)').first().json.invoice_label }, $('בדיקת חוקיות').first().json)) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "e4e354ab-13e9-403d-8d8b-4ecea6e187b9",
+      "name": "סיבת דחייה",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1320,
+        420
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "reason",
+              "type": "string",
+              "value": "={{ $json.reason || ('תאריך ' + $('בדיקת חוקיות').first().json.IssueDate.split('-').reverse().join('/') + ' נדחה — מוקדם מהחשבונית האחרונה (' + $json.last_issue_date + ') או בעתיד. אסור להפיק חשבונית לאחור בזמן.') }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8a01a4e8-ec63-488b-b36c-eb9a0afc20b9",
+      "name": "חשבונית ← Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        420
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('בדיקת חוקיות').first().json.id }}",
+            "Status": "Error"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "d42d13f8-b4cd-4e46-b74f-b6b752f1a3c3",
+      "name": "משימה: לתקן חשבונית",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        420
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "=לתקן חשבונית ללקוח {{ $('בדיקת חוקיות').first().json.CustomerId || '(חסר)' }}: {{ $('סיבת דחייה').first().json.reason }}",
+            "Status": "Open"
+          },
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "8c20f85c-24d8-4f81-9fe6-824db9a9f323",
+      "name": "תוצאה — נדחתה",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1980,
+        420
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "x1",
+              "name": "ok",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "x2",
+              "name": "error",
+              "type": "string",
+              "value": "={{ $('סיבת דחייה').first().json.reason }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "נקרא מ-WF14 (חשבונית מהתור)": {
+      "main": [
+        [
+          {
+            "node": "איתור הלקוח",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "איתור הלקוח": {
+      "main": [
+        [
+          {
+            "node": "בדיקת חוקיות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "בדיקת חוקיות": {
+      "main": [
+        [
+          {
+            "node": "תקינה?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תקינה?": {
+      "main": [
+        [
+          {
+            "node": "מספור אטומי (Postgres)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "סיבת דחייה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מספור אטומי (Postgres)": {
+      "main": [
+        [
+          {
+            "node": "קיבלה מספר?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "קיבלה מספר?": {
+      "main": [
+        [
+          {
+            "node": "חשבונית ← Validated + מספר",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "סיבת דחייה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבונית ← Validated + מספר": {
+      "main": [
+        [
+          {
+            "node": "תוצאה — מאומתת וממוספרת",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סיבת דחייה": {
+      "main": [
+        [
+          {
+            "node": "חשבונית ← Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבונית ← Error": {
+      "main": [
+        [
+          {
+            "node": "משימה: לתקן חשבונית",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "משימה: לתקן חשבונית": {
+      "main": [
+        [
+          {
+            "node": "תוצאה — נדחתה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}

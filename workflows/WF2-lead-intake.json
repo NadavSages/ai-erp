@@ -1,0 +1,496 @@
+{
+  "name": "WF2 — קליטת לידים",
+  "nodes": [
+    {
+      "id": "5ffce7d9-8f58-4d85-b3b2-2ab4425bdc1b",
+      "name": "Sticky Note e845843c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -160
+      ],
+      "parameters": {
+        "content": "## WF2 — קליטת לידים וסינון כפילויות\n**בלי polling:** WF13 (אפליקציה), WF18 (טופס) ו-WF21 (אתר החנות) קוראים לו מיד כשנוצר ליד. \"הרצה ידנית\" מעבד לידים בלי Status.\n\nמחפש ליד **קודם** עם אותו מייל (בלי תלות באותיות/רווחים) וסופר עם Summarize:\n- נמצא → Status=Duplicate (בלי מייל)\n- לא נמצא → Status=New → **WF3 נקרא מיד** ושולח מייל פתיחה (בלי לחכות לתשובה, כדי שהטופס יענה מהר)",
+        "color": 4,
+        "width": 560,
+        "height": 300
+      }
+    },
+    {
+      "id": "e10b149b-a982-48c7-8ee1-0748fa669ddd",
+      "name": "נקרא מ-WF13 (ליד חדש)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "Email",
+              "type": "string"
+            },
+            {
+              "name": "createdTime",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e5fb5151-f29e-4ff0-8e93-5df0eafd05e5",
+      "name": "חיפוש ליד קודם עם אותו מייל",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "=AND({Email} != '', LOWER(TRIM({Email})) = '{{ String($json.fields?.Email ?? $json.Email ?? '').trim().toLowerCase() }}', RECORD_ID() != '{{ $json.id }}', IS_BEFORE(CREATED_TIME(), DATETIME_PARSE('{{ $json.createdTime }}')))",
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Email"
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "b7ce2efd-4ec5-4f70-bdd6-e3dd3dbf8c5f",
+      "name": "ספירת כפילויות",
+      "type": "n8n-nodes-base.summarize",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "fieldsToSummarize": {
+          "values": [
+            {
+              "aggregation": "count",
+              "field": "id"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fad6f3b6-e5b5-469c-bf5c-8e787b2eeb66",
+      "name": "כפילות?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.count_id ?? 0 }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "1929dc76-aaed-4d3b-8929-a3437f11322b",
+      "name": "סימון Duplicate",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('ליד אחד בכל פעם').first().json.id }}",
+            "Status": "Duplicate"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "4a226ebe-dd8e-4347-915c-52cefacc1a92",
+      "name": "ליד אחד בכל פעם",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "batchSize": 1
+      }
+    },
+    {
+      "id": "51ac49d5-3e3f-4f4a-a78f-31268bb77477",
+      "name": "סימון New",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        420
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('ליד אחד בכל פעם').first().json.id }}",
+            "Status": "New"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "d6aa36a2-d9b0-4cb2-a527-f6ee997d55bd",
+      "name": "הרצה ידנית",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "34426ed7-6ef1-4482-a56d-01fe35ff3996",
+      "name": "לידים שעוד לא עובדו",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        420
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "{Status} = ''",
+        "returnAll": true,
+        "options": {
+          "fields": [
+            "Email"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "a8bb5333-7295-4711-a0a5-e82a66d32e8b",
+      "name": "WF3 — מייל פתיחה מיד",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        420
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qvvIt54DiEyApGYf",
+          "cachedResultName": "WF3 — סוכן מכירות: מיילים קרים"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('ליד אחד בכל פעם').first().json.id }}"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "נקרא מ-WF13 (ליד חדש)": {
+      "main": [
+        [
+          {
+            "node": "ליד אחד בכל פעם",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חיפוש ליד קודם עם אותו מייל": {
+      "main": [
+        [
+          {
+            "node": "ספירת כפילויות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ספירת כפילויות": {
+      "main": [
+        [
+          {
+            "node": "כפילות?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "כפילות?": {
+      "main": [
+        [
+          {
+            "node": "סימון Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "סימון New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סימון Duplicate": {
+      "main": [
+        [
+          {
+            "node": "ליד אחד בכל פעם",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ליד אחד בכל פעם": {
+      "main": [
+        [],
+        [
+          {
+            "node": "חיפוש ליד קודם עם אותו מייל",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סימון New": {
+      "main": [
+        [
+          {
+            "node": "WF3 — מייל פתיחה מיד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הרצה ידנית": {
+      "main": [
+        [
+          {
+            "node": "לידים שעוד לא עובדו",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "לידים שעוד לא עובדו": {
+      "main": [
+        [
+          {
+            "node": "ליד אחד בכל פעם",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WF3 — מייל פתיחה מיד": {
+      "main": [
+        [
+          {
+            "node": "ליד אחד בכל פעם",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,164 @@
+# AI-ERP — איי.איי אלקטרוניקה
+
+מערכת ERP קטנה לחנות אלקטרוניקה, בנויה על **n8n** עם סוכני AI: חשבוניות, לידים, שירות לקוחות, דוחות לבעלים ושעון נוכחות. פרויקט גמר בקורס AI Automation של ג'ון ברייס.
+
+**🔗 האפליקציה:** https://nadavsages.github.io/ai-erp/ (עובדת גם בלי מפתח, במצב הדגמה עם נתוני דוגמה)
+
+> English summary at the bottom.
+
+![דף התצוגה](screenshots/showcase.png)
+
+## מה המערכת עושה
+
+| תחום | איך זה עובד |
+|---|---|
+| **חשבוניות** | תור ב-Postgres (`FOR UPDATE SKIP LOCKED`) ← אימות ומספור אטומי בלי כפילויות ← PDF עברי בדרייב (תיקיות שנה/חודש) ← מייל ללקוח. חשבונית מס או חשבונית מס/קבלה לפי סטטוס התשלום |
+| **לידים ומכירות** | טופס באתר / טופס n8n / האפליקציה ← בדיקת כפילויות ← מייל קר שנכתב ע"י AI מהקטלוג (RAG) ← מענה AI כשהליד עונה ← משימה + התראה בטלגרם |
+| **שירות לקוחות** | בוט טלגרם עם תפריט כפתורים: הזמנות, חשבוניות (ה-PDF נשלח לצ'אט), החזרות. זיהוי פעם אחת במייל + 4 ספרות טלפון. סוכן AI עונה מה-FAQ ומהקטלוג (Qdrant), ובקשות חריגות עוברות לאישור הבעלים בטלגרם (Human-in-the-loop) |
+| **בעלים** | בוט מנהל עם כפתורי דוחות (סיכום יום, הכנסות, גבייה, לידים, משימות, שגיאות) ותדריך בוקר אוטומטי א׳–ה׳ 08:00 |
+| **עובדים (בונוס)** | בוט נוכחות: 🟢 כניסה / 🔴 יציאה / 📊 שעות, וחישוב שכר חודשי באפליקציה |
+| **שגיאות** | Error Workflow גלובלי ← ErrorLog ב-Airtable + התראה בטלגרם (בלי הצפה: אותה שגיאה פעם ב-30 דק׳) |
+
+## ארכיטקטורה
+
+```mermaid
+flowchart LR
+  subgraph Clients[ממשקים]
+    APP[אפליקציה React<br/>GitHub Pages]
+    SHOP[אתר החנות]
+    TGC[בוט לקוחות]
+    TGM[בוט מנהל]
+    TGE[בוט עובדים]
+    MAIL[Gmail]
+  end
+
+  subgraph N8N[n8n]
+    WF13[WF13 API<br/>x-api-key]
+    WF21[WF21 לידים מהאתר]
+    WF19[WF19 תשלום דמו]
+    WF2[WF2 קליטת לידים]
+    WF3[WF3 מייל קר]
+    WF4[WF4a/b מענה ללידים]
+    WF14[WF14 תור חשבוניות]
+    WF1[WF1 אימות ומספור]
+    WF8[WF8 PDF + מייל]
+    WF5[WF5 בוט לקוחות]
+    WF16[WF16 איתור לקוח]
+    WF9[WF9 בוט מנהל]
+    WF17[WF17 תדריך בוקר]
+    WF20[WF20 נוכחות]
+    WF00[WF00 שגיאות]
+  end
+
+  subgraph Data[נתונים]
+    AT[(Airtable)]
+    PG[(Postgres<br/>תור + זיכרון)]
+    QD[(Qdrant<br/>FAQ + מוצרים)]
+    GD[(Google Drive)]
+  end
+
+  APP --> WF13
+  SHOP --> WF21 --> WF2 --> WF3 --> MAIL
+  SHOP --> WF19 --> PG
+  MAIL --> WF4
+  WF13 --> PG
+  WF13 --> WF2
+  PG --> WF14 --> WF1 --> WF8 --> GD
+  WF8 --> MAIL
+  TGC <--> WF5 --> WF16 --> AT
+  WF5 --> QD
+  WF5 -. אישור חריגה .-> TGM
+  TGM <--> WF9 --> AT
+  WF17 --> TGM
+  TGE <--> WF20 --> AT
+  WF00 --> TGM
+  WF1 & WF8 & WF13 & WF2 --> AT
+```
+
+## צילומי מסך
+
+| | |
+|---|---|
+| ![סקירה](screenshots/app-overview.png) | ![חשבוניות](screenshots/app-invoices.png) |
+| סקירה: הכנסות, מע"מ, תור ההפקה | חשבוניות: הפקה ידנית ומהזמנה |
+| ![לידים](screenshots/app-leads.png) | ![נוכחות ושכר](screenshots/app-payroll.png) |
+| לוח לידים לפי סטטוס | נוכחות ושכר לפי חודש |
+| ![יומן שגיאות](screenshots/app-errors.png) | ![החנות](screenshots/shop.png) |
+| יומן שגיאות עם סימון "טופלה" | אתר החנות (קטלוג, הצעת מחיר, נגישות) |
+
+<!-- SCREENSHOTS_N8N: צילומי הקנבס של ה-workflows והשיחות בטלגרם יתווספו כאן -->
+
+## ה-Workflows
+
+כל הקבצים ב-[`workflows/`](workflows/) (Export מ-n8n, בלי מזהי credentials ומזהים פרטיים).
+
+| קובץ | מה הוא עושה |
+|---|---|
+| WF00 | Error Workflow גלובלי ← ErrorLog + טלגרם, מניעת הצפה |
+| WF00b | הקמת טבלאות התור ב-Postgres (הרצה חד-פעמית, [`sql/`](sql/)) |
+| WF1 | אימות חשבונית (לקוח, פריטים, מע"מ 18%) ומספור אטומי |
+| WF2 | קליטת ליד ובדיקת כפילות לפי מייל |
+| WF3 | מייל קר לליד חדש (AI + קטלוג) |
+| WF4a / WF4b | זיהוי תשובה מליד ב-Gmail ← מענה AI באותו שרשור |
+| WF5 | בוט שירות לקוחות (כפתורים + סוכן + RAG + אישור בעלים) |
+| WF6 / WF7 | טעינת FAQ ומוצרים ל-Qdrant |
+| WF8 | הפקת PDF (HTML ← Google Doc ← PDF), דרייב, מייל |
+| WF9 | בוט מנהל עם כפתורי דוחות |
+| WF13 | ה-API של האפליקציה (webhook יחיד, Header Auth) |
+| WF14 | עובד התור: חשבונית אחת כל 10 שניות, 3 ניסיונות |
+| WF15 | תיקייה בדרייב (מצא או צור) |
+| WF16 | איתור לקוח, הזמנות וחשבוניות (כלי לסוכן ולכפתורים) |
+| WF17 | תדריך בוקר לבעלים |
+| WF18 | טופס "צרו קשר" |
+| WF19 | דף תשלום (דמו, בלי פרטי כרטיס) ← הזמנה + חשבונית מס/קבלה |
+| WF20 | שעון נוכחות בטלגרם |
+| WF21 | קליטת לידים מאתר החנות (ולידציה + honeypot) |
+
+## טיפול בשגיאות
+
+1. **חשבונית לא תקינה** (לקוח לא קיים, תאריך עתידי או לפני החשבונית האחרונה) ← סטטוס Error + סיבה בעברית + משימה לתיקון.
+2. **כשל בהפקה** (דרייב / מייל) ← עד 3 ניסיונות בתור, אחר כך failed + משימה. חשבונית שנתקעה מעל 5 דקות חוזרת לתור.
+3. **Error Workflow גלובלי** לכל התהליכים ← ErrorLog + התראה בטלגרם, ומסך "יומן שגיאות" באפליקציה.
+4. **API** מחזיר 400 לבקשה לא תקינה ו-500 עם הודעה לכל תקלה. הבוטים שולחים ללקוח הודעת התנצלות עם טלפון במקום לשתוק.
+
+## אבטחה
+
+- האפליקציה לא מחזיקה שום טוקן של Airtable או OpenAI. כל הגישה עוברת דרך WF13 עם מפתח `x-api-key` שהמשתמש מזין (נשמר רק בדפדפן שלו).
+- בוט המנהל עונה רק ל-Chat ID של הבעלים. בוט הלקוחות לא מוסר פרטי הזמנה בלי זיהוי.
+- ה-Exports נוקו מ-credential IDs, Base ID, Chat ID ומזהי דרייב (`YOUR_...`).
+
+## הרצה
+
+**האפליקציה:**
+```bash
+cd app && npm install && npm run dev
+```
+בדיקות: `npm test` (חישובי מע"מ, פריטים ושכר). Push ל-`main` מריץ בדיקות, build ופריסה ל-GitHub Pages ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
+
+**ה-workflows:** Import של קבצי `workflows/` ל-n8n, חיבור credentials (Airtable, OpenAI, Telegram ×3, Gmail, Google Drive, Postgres, Qdrant), החלפת ערכי `YOUR_...`, הרצת WF00b פעם אחת ואז WF6 ו-WF7.
+
+## מבנה הריפו
+
+```
+app/         אפליקציית React + Vite + TypeScript (תצוגה, מערכת ניהול, חנות)
+workflows/   Export של כל ה-workflows
+docs/        מסמכי ה-RAG (FAQ) וסיכום שיעור
+templates/   תבנית החשבונית
+sql/         טבלאות התור ב-Postgres
+screenshots/ צילומי מסך
+```
+
+---
+
+## English summary
+
+**AI-ERP** is a small ERP for an Israeli electronics store, built on **n8n** with AI agents.
+
+- **Invoices:** a Postgres queue, atomic numbering with no gaps or duplicates, Hebrew PDFs on Google Drive, and an email to the customer.
+- **Leads:** duplicate check, then an AI cold email built from the product catalog (RAG), then an AI reply in the same thread when the lead answers.
+- **Telegram customer bot:** inline menus and one-time verification. The agent answers from Qdrant FAQ and product RAG, and asks the owner for approval on policy exceptions.
+- **Owner bot:** report buttons plus a morning briefing.
+- **Employee bot:** clock in/out, with payroll shown in the app.
+- **Error handling:** a global error workflow writes to an error log and sends Telegram alerts with throttling.
+
+The React/TypeScript app talks only to one authenticated n8n webhook and runs in demo mode without a key.

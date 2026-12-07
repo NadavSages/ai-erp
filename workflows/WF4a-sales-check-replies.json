@@ -1,0 +1,494 @@
+{
+  "name": "WF4a — סוכן מכירות: בדיקת תשובות",
+  "nodes": [
+    {
+      "id": "45ccd56e-4c98-49e7-8009-d1083f89cbfb",
+      "name": "Sticky Note 1478c15d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -200
+      ],
+      "parameters": {
+        "content": "## WF4a — סוכן מכירות: בדיקת תשובות\nכל 5 דק׳ בודק מיילים חדשים בתיבת המכירות, גם אם כבר נקראו.\n\n1. לכל מייל: למי שלחנו את ההודעה הראשונה בשרשור? (כך מזהים ליד גם אם ענה מכתובת אחרת)\n2. אם זה ליד במצב Contacted/Replied ← בתשובה ראשונה: Status=Replied + משימה ב-Tasks + התראה לבעלים בטלגרם\n3. בכל מקרה ← WF4b: הסוכן עונה לליד באותו שרשור\n4. המייל מסומן בתווית AI-ERP-Handled, והטריגר מדלג על מיילים מסומנים ← אין מענה כפול גם אחרי עדכון או ריסטארט\n\nמייל שלא שייך לליד ← נעצר בשקט. תקלה ← Error Workflow.\n\nהתקנה: ליצור ב-Gmail תווית בשם AI-ERP-Handled ולבחור אותה בצומת הסימון.",
+        "color": 5,
+        "width": 640,
+        "height": 300
+      }
+    },
+    {
+      "id": "d8a2bb04-8cc1-4051-a081-9c7fb9d67ee2",
+      "name": "מייל נכנס",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "event": "messageReceived",
+        "simple": false,
+        "maxResults": 10,
+        "filters": {
+          "q": "in:inbox -from:me -label:AI-ERP-Handled",
+          "includeSpamTrash": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "nadavstudent1"
+        }
+      }
+    },
+    {
+      "id": "cff539d0-f1ca-454e-8790-dfdfeb2ee318",
+      "name": "למי שלחנו בשרשור הזה?",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "resource": "thread",
+        "operation": "get",
+        "threadId": "={{ $json.threadId }}",
+        "simple": true,
+        "options": {
+          "returnOnlyMessages": false
+        }
+      },
+      "webhookId": "7109ce73-4da0-4637-bd49-b5c0204f93db",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "nadavstudent1"
+        }
+      }
+    },
+    {
+      "id": "1ae3fca4-ebbe-414e-a853-af065e1ec4be",
+      "name": "האם זה ליד שפנינו אליו?",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "filterByFormula": "=AND(LOWER({Email}) = '{{ (String($json.messages?.[0]?.To ?? $json.To ?? '').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/)?.[0] ?? 'none').toLowerCase() }}', OR({Status} = 'Contacted', {Status} = 'Replied'))",
+        "returnAll": false,
+        "limit": 1,
+        "options": {
+          "fields": [
+            "Name",
+            "Email",
+            "Company",
+            "Status"
+          ]
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "2999bbce-03af-4952-b442-128601e90275",
+      "name": "תשובה ראשונה?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fields?.Status ?? $json.Status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "Contacted"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "5fea0b2b-6aa7-4b6d-8973-8156a016744d",
+      "name": "סטטוס ← Replied",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        160
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblWdjan6z5UnQ49S",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.id }}",
+            "Status": "Replied"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "454b4467-c47e-4e77-8a08-73c83538f244",
+      "name": "משימה: לחזור לליד",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        160
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "=ליד חם: {{ $('האם זה ליד שפנינו אליו?').item.json.fields?.Name }} ({{ $('האם זה ליד שפנינו אליו?').item.json.fields?.Company }}) ענה למייל. הסוכן כבר שלח תשובה אוטומטית — להתקשר ולסגור עסקה",
+            "Status": "Open"
+          },
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "3e9040e2-bee9-4d78-bd16-b04621da104c",
+      "name": "התראה לבעלים",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        160
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "text": "=📩 ליד ענה למייל המכירות!\n{{ $('האם זה ליד שפנינו אליו?').item.json.fields?.Name }} — {{ $('האם זה ליד שפנינו אליו?').item.json.fields?.Company }}\n\n\"{{ String($('מייל נכנס').item.json.text ?? '').replace(/\\n[^\\n]*(?:בתאריך |On [^\\n]*wrote)[\\s\\S]*$/, '').trim().slice(0, 300) }}\"\n\nסטטוס עודכן ל-Replied, נפתחה משימה, והסוכן עונה לו עכשיו במייל.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "a49a8c9c-6c54-430b-a2d5-70b497f6021b",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "d169450f-1f51-4afd-a33b-90aa2c5dca54",
+      "name": "מענה AI (WF4b)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "F2CFXIHGSRPkFHYU",
+          "cachedResultName": "WF4b — סוכן מכירות: מענה AI לליד"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "messageId": "={{ $('מייל נכנס').item.json.id }}",
+            "leadName": "={{ $('האם זה ליד שפנינו אליו?').item.json.fields?.Name ?? '' }}",
+            "leadText": "={{ String($('מייל נכנס').item.json.text ?? '').replace(/\\n[^\\n]*(?:בתאריך |On [^\\n]*wrote)[\\s\\S]*$/, '').trim().slice(0, 3000) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "messageId",
+              "displayName": "messageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "leadName",
+              "displayName": "leadName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "leadText",
+              "displayName": "leadText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "4a6f4fc1-3901-4b14-93a1-4cfd6858eb1c",
+      "name": "סימון בג'ימייל: טופל",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $('מייל נכנס').item.json.id }}",
+        "labelIds": [
+          "YOUR_HANDLED_LABEL_ID"
+        ]
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "nadavstudent1"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "מייל נכנס": {
+      "main": [
+        [
+          {
+            "node": "למי שלחנו בשרשור הזה?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "למי שלחנו בשרשור הזה?": {
+      "main": [
+        [
+          {
+            "node": "האם זה ליד שפנינו אליו?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "האם זה ליד שפנינו אליו?": {
+      "main": [
+        [
+          {
+            "node": "תשובה ראשונה?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תשובה ראשונה?": {
+      "main": [
+        [
+          {
+            "node": "סטטוס ← Replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "מענה AI (WF4b)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "סטטוס ← Replied": {
+      "main": [
+        [
+          {
+            "node": "משימה: לחזור לליד",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "משימה: לחזור לליד": {
+      "main": [
+        [
+          {
+            "node": "התראה לבעלים",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "התראה לבעלים": {
+      "main": [
+        [
+          {
+            "node": "מענה AI (WF4b)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "מענה AI (WF4b)": {
+      "main": [
+        [
+          {
+            "node": "סימון בג'ימייל: טופל",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,291 @@
+{
+  "name": "Error Workflow — התראות תקלה",
+  "nodes": [
+    {
+      "id": "7a456e65-c455-4d8a-9978-f70f943d7f8b",
+      "name": "Sticky Note ef9e42d6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        0
+      ],
+      "parameters": {
+        "content": "## Error Workflow — התראה + יומן שגיאות (טיפול בשגיאה #3)\nמוגדר כ-Error Workflow בכל אוטומציות הפרויקט. כשהרצה אמיתית נכשלת:\n1. בודק אם אותה שגיאה (אותו תהליך + צומת) כבר נפתחה ב-30 הדקות האחרונות — מונע הצפת התראות\n2. חדשה → התראה בבוט המנהל (תהליך, צומת, שגיאה, קישור)\n3. תמיד → רשומה ב-ErrorLog (Status=Open) — מוצגת באפליקציה ונקראת ע\"י תדריך הבוקר ובוט המנהל\nכל צומת כאן ממשיך גם בכשל: נפילת Airtable לא תבלע את התראת הטלגרם.",
+        "color": 3,
+        "width": 480,
+        "height": 240
+      }
+    },
+    {
+      "id": "798f61f7-37c6-4f57-9d61-0018f0589299",
+      "name": "כשל באוטומציה",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "06fbd344-dfbf-41f1-ae53-65d6ee39ee41",
+      "name": "התראה לבעלים בטלגרם",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_OWNER_CHAT_ID",
+        "text": "=🚨 <b>תקלה באוטומציה</b>\nתהליך: {{ $('כשל באוטומציה').first().json.workflow.name }}\nצומת: {{ $('כשל באוטומציה').first().json.execution?.lastNodeExecuted ?? $('כשל באוטומציה').first().json.execution?.error?.node?.name ?? 'טריגר' }}\nשגיאה: {{ String($('כשל באוטומציה').first().json.execution?.error?.message ?? $('כשל באוטומציה').first().json.trigger?.error?.message ?? 'לא ידוע').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 500) }}\nזמן: {{ $now.setZone('Asia/Jerusalem').toFormat('dd/MM/yyyy HH:mm') }}\n{{ $('כשל באוטומציה').first().json.execution?.url ? '<a href=\"' + $('כשל באוטומציה').first().json.execution?.url + '\">פתיחת ההרצה ב-n8n</a>' : '' }}\n📋 נרשם ביומן השגיאות. שגיאות חוזרות באותו צומת ב-30 הדקות הקרובות יירשמו בלי התראה נוספת.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "webhookId": "383efb2e-14d4-4d3b-a6df-a33a613908e8",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "name": "AI-ERP מנהל"
+        }
+      }
+    },
+    {
+      "id": "ef8ea400-b96e-44b8-9408-434ef57d66d9",
+      "name": "שגיאה דומה ב-30 הדקות האחרונות",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblZnxXd72fNqovqk",
+          "cachedResultName": "ErrorLog"
+        },
+        "filterByFormula": "=AND({Status} = 'Open', {Workflow} = '{{ String($('כשל באוטומציה').first().json.workflow?.name ?? 'לא ידוע').replace(/'/g, \"\\\\'\") }}', {Node} = '{{ String($('כשל באוטומציה').first().json.execution?.lastNodeExecuted ?? $('כשל באוטומציה').first().json.execution?.error?.node?.name ?? 'טריגר').replace(/'/g, \"\\\\'\") }}', IS_AFTER(CREATED_TIME(), DATEADD(NOW(), -30, 'minutes')))",
+        "returnAll": false,
+        "limit": 1,
+        "options": {
+          "fields": [
+            "Workflow"
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "ae4438e7-b6c0-4c46-bf65-a41e0ed4db14",
+      "name": "התראה חדשה?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.id ?? '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3fce779-0ead-4a7a-a77e-85198e679fc8",
+      "name": "רישום ב-ErrorLog",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblZnxXd72fNqovqk",
+          "cachedResultName": "ErrorLog"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "={{ String($('כשל באוטומציה').first().json.workflow?.name ?? 'לא ידוע') }}",
+            "Node": "={{ String($('כשל באוטומציה').first().json.execution?.lastNodeExecuted ?? $('כשל באוטומציה').first().json.execution?.error?.node?.name ?? 'טריגר') }}",
+            "Message": "={{ String($('כשל באוטומציה').first().json.execution?.error?.message ?? $('כשל באוטומציה').first().json.trigger?.error?.message ?? 'לא ידוע').slice(0, 1000) }}",
+            "ExecutionUrl": "={{ $('כשל באוטומציה').first().json.execution?.url ?? '' }}",
+            "Status": "Open"
+          },
+          "schema": [
+            {
+              "id": "Workflow",
+              "displayName": "Workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Node",
+              "displayName": "Node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ExecutionUrl",
+              "displayName": "ExecutionUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "כשל באוטומציה": {
+      "main": [
+        [
+          {
+            "node": "שגיאה דומה ב-30 הדקות האחרונות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "שגיאה דומה ב-30 הדקות האחרונות": {
+      "main": [
+        [
+          {
+            "node": "התראה חדשה?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "התראה חדשה?": {
+      "main": [
+        [
+          {
+            "node": "התראה לבעלים בטלגרם",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "רישום ב-ErrorLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "התראה לבעלים בטלגרם": {
+      "main": [
+        [
+          {
+            "node": "רישום ב-ErrorLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {}
+}

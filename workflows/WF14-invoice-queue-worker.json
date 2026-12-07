@@ -1,0 +1,786 @@
+{
+  "name": "WF14 — תור הפקת חשבוניות (כל 10 שניות)",
+  "nodes": [
+    {
+      "id": "b683b1b8-1c37-4b70-baeb-2601662a8c6a",
+      "name": "Sticky Note af1fa77b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -120
+      ],
+      "parameters": {
+        "content": "## WF14 — תור הפקת חשבוניות (Worker)\nכל 10 שניות שולף **חשבונית אחת** מתור Postgres ומפיק אותה.\n\n1. שליפה אטומית (`FOR UPDATE SKIP LOCKED`) — שתי ריצות לעולם לא לוקחות אותה שורה\n2. WF1: אימות + מספר רץ (בלי כפילויות, בלי חזרה לאחור בזמן)\n3. WF8: PDF בדרייב (שנה/חודש) + מייל ללקוח\n4. הצלחה ← done · דחייה ← failed (WF1 כבר פתח משימה)\n5. תקלה ← ניסיון חוזר עד 3 פעמים, ואז Error + משימה\n\nריצות ריקות לא נשמרות (saveDataSuccessExecution=none).",
+        "color": 6,
+        "width": 640,
+        "height": 320
+      }
+    },
+    {
+      "id": "c45dd072-ac9f-439c-b7a3-4a3eb1fe96a6",
+      "name": "כל 10 שניות",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8d725d8b-6aae-4d30-8773-74cf0fcab716",
+      "name": "תור: שליפת חשבונית",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Claim ONE job atomically. SKIP LOCKED = two overlapping runs never take the same row.\n-- A job stuck in 'processing' for 5+ minutes (crashed run) is picked up again, up to 3 attempts.\nUPDATE invoice_queue SET status = 'processing', started_at = now(), attempts = attempts + 1\nWHERE id = (\n  SELECT id FROM invoice_queue\n  WHERE status = 'pending' OR (status = 'processing' AND started_at < now() - interval '5 minutes' AND attempts < 3)\n  ORDER BY id LIMIT 1\n  FOR UPDATE SKIP LOCKED\n)\nRETURNING id, airtable_id, payload, attempts;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "f637460c-6f78-48b4-911a-deb5ffa7ee31",
+      "name": "יש חשבונית בתור?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.airtable_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2850d74-ee6b-4cff-b806-66a97a63a989",
+      "name": "אימות ומספור (WF1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Lt27C3FJopZsDdEA",
+          "cachedResultName": "WF1 — אימות ומספור חשבונית"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "queueId": "={{ $json.id }}",
+            "id": "={{ $json.airtable_id }}",
+            "CustomerId": "={{ $json.payload.CustomerId }}",
+            "Items": "={{ typeof $json.payload.Items === 'string' ? $json.payload.Items : JSON.stringify($json.payload.Items ?? []) }}",
+            "IssueDate": "={{ $json.payload.IssueDate ?? '' }}",
+            "DocType": "={{ $json.payload.DocType ?? 'TaxInvoice' }}",
+            "OrderId": "={{ $json.payload.OrderId ?? '' }}",
+            "OrderNumber": "={{ $json.payload.OrderNumber ?? '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "queueId",
+              "displayName": "queueId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "CustomerId",
+              "displayName": "CustomerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "Items",
+              "displayName": "Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "IssueDate",
+              "displayName": "IssueDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "DocType",
+              "displayName": "DocType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "OrderId",
+              "displayName": "OrderId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "OrderNumber",
+              "displayName": "OrderNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f0e4d34b-7522-4250-8633-ea26ba85f055",
+      "name": "תור: תקלה — ניסיון חוזר?",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        500
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Crash in WF1/WF8 (API down, Drive/Gmail error): back to 'pending' for another try, 'failed' after 3 attempts.\n-- The invoice number is kept on the row, so a retry re-uses it (no gaps, no duplicates).\nUPDATE invoice_queue\nSET status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END,\n    error = $2,\n    finished_at = CASE WHEN attempts >= 3 THEN now() END\nWHERE id = $1::bigint\nRETURNING status, airtable_id, attempts, error;",
+        "options": {
+          "queryReplacement": "={{ [$('תור: שליפת חשבונית').first().json.id, String($json.error?.message ?? $json.error ?? 'תקלה לא ידועה').slice(0, 500)] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "cc716aaa-6613-44e8-a53a-97ca23b79917",
+      "name": "אומתה?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6caafd3c-f13b-41e4-90b0-721fffe7f6a5",
+      "name": "הפקת PDF ומייל (WF8)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cwPzwPLRMM6nnWuO",
+          "cachedResultName": "WF8 — הפקת מסמך חשבונית (PDF + מייל)"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "InvoiceNumber": "={{ $json.InvoiceNumber }}",
+            "DocType": "={{ $json.DocType }}",
+            "IssueDate": "={{ $json.IssueDate }}",
+            "CustomerId": "={{ $json.CustomerId }}",
+            "CustomerName": "={{ $json.CustomerName }}",
+            "BusinessId": "={{ $json.BusinessId }}",
+            "City": "={{ $json.City }}",
+            "Email": "={{ $json.Email }}",
+            "OrderNumber": "={{ $json.OrderNumber }}",
+            "OrderId": "={{ $json.OrderId }}",
+            "Items": "={{ $json.Items }}",
+            "Amount": "={{ $json.Amount }}",
+            "VatAmount": "={{ $json.VatAmount }}",
+            "Total": "={{ $json.Total }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "InvoiceNumber",
+              "displayName": "InvoiceNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "DocType",
+              "displayName": "DocType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "IssueDate",
+              "displayName": "IssueDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "CustomerId",
+              "displayName": "CustomerId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "CustomerName",
+              "displayName": "CustomerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "BusinessId",
+              "displayName": "BusinessId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "City",
+              "displayName": "City",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "OrderNumber",
+              "displayName": "OrderNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "OrderId",
+              "displayName": "OrderId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "Items",
+              "displayName": "Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "VatAmount",
+              "displayName": "VatAmount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "Total",
+              "displayName": "Total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "7f793ed4-01b4-4625-81e2-052607217645",
+      "name": "תור: נדחתה באימות",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE invoice_queue SET status = 'failed', finished_at = now(), error = $2 WHERE id = $1::bigint;",
+        "options": {
+          "queryReplacement": "={{ [$('תור: שליפת חשבונית').first().json.id, String($json.error ?? '').slice(0, 500)] }}"
+        }
+      },
+      "notes": "WF1 already set Status=Error in Airtable and opened a task for the owner.",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "b51d21a3-bd4d-4ce2-8cf0-f36c81a25c0b",
+      "name": "תור: הושלמה",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE invoice_queue SET status = 'done', finished_at = now(), error = NULL WHERE id = $1::bigint RETURNING id, invoice_number;",
+        "options": {
+          "queryReplacement": "={{ $('תור: שליפת חשבונית').first().json.id }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "c237d2d0-4441-4de0-b08e-7143a0edba2e",
+      "name": "נכשלה סופית?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "failed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "02ff1a39-a506-404e-aa41-d8e45e39f11b",
+      "name": "חשבונית ← Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        400
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "update",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tbl5nkImcD4WIFoRa",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.airtable_id }}",
+            "Status": "Error"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "4b98545a-622a-4255-b632-535336010cca",
+      "name": "משימה: חשבונית נתקעה",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        400
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "create",
+        "authentication": "airtableTokenApi",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE_ID",
+          "cachedResultName": "AI-ERP"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblDsCTx9mIKDSAAC",
+          "cachedResultName": "Tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "=חשבונית {{ $('תור: תקלה — ניסיון חוזר?').first().json.airtable_id }} נכשלה בהפקה אחרי 3 ניסיונות: {{ $('תור: תקלה — ניסיון חוזר?').first().json.error }}",
+            "Status": "Open"
+          },
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "כל 10 שניות": {
+      "main": [
+        [
+          {
+            "node": "תור: שליפת חשבונית",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תור: שליפת חשבונית": {
+      "main": [
+        [
+          {
+            "node": "יש חשבונית בתור?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "יש חשבונית בתור?": {
+      "main": [
+        [
+          {
+            "node": "אימות ומספור (WF1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "אימות ומספור (WF1)": {
+      "main": [
+        [
+          {
+            "node": "אומתה?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תור: תקלה — ניסיון חוזר?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "תור: תקלה — ניסיון חוזר?": {
+      "main": [
+        [
+          {
+            "node": "נכשלה סופית?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "אומתה?": {
+      "main": [
+        [
+          {
+            "node": "הפקת PDF ומייל (WF8)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תור: נדחתה באימות",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הפקת PDF ומייל (WF8)": {
+      "main": [
+        [
+          {
+            "node": "תור: הושלמה",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "תור: תקלה — ניסיון חוזר?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "נכשלה סופית?": {
+      "main": [
+        [
+          {
+            "node": "חשבונית ← Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "חשבונית ← Error": {
+      "main": [
+        [
+          {
+            "node": "משימה: חשבונית נתקעה",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs",
+    "timezone": "Asia/Jerusalem",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,205 @@
+{
+  "name": "WF6 — טעינת FAQ ל-Qdrant",
+  "nodes": [
+    {
+      "id": "8c6fdde8-f768-4086-8049-9b30dbef1d49",
+      "name": "Sticky Note ea2b7203",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ],
+      "parameters": {
+        "content": "## WF6 — טעינת ה-FAQ ל-Qdrant (RAG)\nהרצה ידנית בלבד. מוריד את docs/ai-electronics-faq.md (עותק בדרייב), מפצל לפי כותרות שאלה (###), יוצר embeddings ב-OpenAI ושומר ב-collection `ai_electronics_faq`. בוט הלקוחות (WF5) מחפש שם.\n\n**הרצה חוזרת מוסיפה כפילויות** — לפני עדכון ה-FAQ למחוק את ה-collection ב-Qdrant ואז להריץ.",
+        "color": 5,
+        "width": 560,
+        "height": 280
+      }
+    },
+    {
+      "id": "50c4376b-a45c-4439-8df1-b6e2326afd13",
+      "name": "הרצה ידנית",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "78845760-61ff-4ad7-a617-6b9b1f665a75",
+      "name": "הורדת FAQ מהדרייב",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_FAQ_DRIVE_FILE_ID",
+          "cachedResultName": "ai-electronics-faq.md"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "c4582799-e9cc-4114-8d6e-8de8d39195b9",
+      "name": "שמירה ב-Qdrant (faq)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ai_electronics_faq"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "id": "88d64723-a0cb-4983-a52f-02576ebe4eff",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        360,
+        480
+      ],
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "id": "9a31f6bc-5f0c-4320-b882-a6cd9a34a696",
+      "name": "טעינת המסמך",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        480
+      ],
+      "parameters": {
+        "dataType": "binary",
+        "binaryMode": "allInputData",
+        "loader": "textLoader",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "faq"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "6b29e760-3abd-4d2c-8be2-18092d0aecf5",
+      "name": "פיצול לפי שאלה (###)",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        520,
+        620
+      ],
+      "parameters": {
+        "separator": "\n### ",
+        "chunkSize": 600,
+        "chunkOverlap": 0
+      }
+    }
+  ],
+  "connections": {
+    "הרצה ידנית": {
+      "main": [
+        [
+          {
+            "node": "הורדת FAQ מהדרייב",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "הורדת FAQ מהדרייב": {
+      "main": [
+        [
+          {
+            "node": "שמירה ב-Qdrant (faq)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "שמירה ב-Qdrant (faq)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "טעינת המסמך": {
+      "ai_document": [
+        [
+          {
+            "node": "שמירה ב-Qdrant (faq)",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "פיצול לפי שאלה (###)": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "טעינת המסמך",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "H46EClijkqqGrFBs"
+  },
+  "pinData": {}
+}
