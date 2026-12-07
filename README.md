@@ -4,6 +4,8 @@
 
 **🔗 האפליקציה:** https://nadavsages.github.io/ai-erp/ (עובדת גם בלי מפתח, במצב הדגמה עם נתוני דוגמה)
 
+**🎬 סרטון הדגמה (3:38):** [media/ai-erp-demo.mp4](media/ai-erp-demo.mp4)
+
 > English summary at the bottom.
 
 ![דף התצוגה](screenshots/showcase.png)

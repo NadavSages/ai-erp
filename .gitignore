@@ -4,3 +4,4 @@ reference/
 PLAN.md
 .claude/
 *.mp4
+!media/*.mp4
