@@ -756,6 +756,18 @@
                   }
                 ]
               }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🛒 לחנות",
+                    "additionalFields": {
+                      "url": "https://nadavsages.github.io/ai-erp/#/shop"
+                    }
+                  }
+                ]
+              }
             }
           ]
         },
