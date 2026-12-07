@@ -112,18 +112,18 @@ flowchart LR
 | WF17 — תדריך בוקר | WF00 — Error Workflow |
 | ![WF13 — API לאפליקציה](screenshots/n8n/WF13-app-api.png) | ![WF14 — תור חשבוניות](screenshots/n8n/WF14-invoice-queue.png) |
 | WF13 — API לאפליקציה | WF14 — תור חשבוניות |
-| ![WF8 — הפקת PDF ומייל](screenshots/n8n/WF8-invoice-document.png) | ![WF15 — תיקייה בדרייב](screenshots/n8n/WF15-drive-folder.png) |
-| WF8 — הפקת PDF ומייל | WF15 — תיקייה בדרייב |
-| ![WF19 — דף תשלום](screenshots/n8n/WF19-demo-checkout.png) | ![WF2 — קליטת לידים](screenshots/n8n/WF2-lead-intake.png) |
-| WF19 — דף תשלום | WF2 — קליטת לידים |
-| ![WF3 — מייל קר](screenshots/n8n/WF3-sales-cold-email.png) | ![WF4a — בדיקת תשובות](screenshots/n8n/WF4a-sales-check-replies.png) |
-| WF3 — מייל קר | WF4a — בדיקת תשובות |
-| ![WF4b — מענה AI](screenshots/n8n/WF4b-sales-ai-reply.png) | ![WF18 — טופס צרו קשר](screenshots/n8n/WF18-contact-form.png) |
-| WF4b — מענה AI | WF18 — טופס צרו קשר |
-| ![WF21 — לידים מהאתר](screenshots/n8n/WF21-shop-leads.png) | ![WF6 — FAQ ל-Qdrant](screenshots/n8n/WF6-faq-to-qdrant.png) |
-| WF21 — לידים מהאתר | WF6 — FAQ ל-Qdrant |
-| ![WF7 — מוצרים ל-Qdrant](screenshots/n8n/WF7-products-to-qdrant.png) | |
-| WF7 — מוצרים ל-Qdrant | |
+| ![WF1 — אימות ומספור חשבונית](screenshots/n8n/WF1-invoice-validation.png) | ![WF8 — הפקת PDF ומייל](screenshots/n8n/WF8-invoice-document.png) |
+| WF1 — אימות ומספור חשבונית | WF8 — הפקת PDF ומייל |
+| ![WF15 — תיקייה בדרייב](screenshots/n8n/WF15-drive-folder.png) | ![WF19 — דף תשלום](screenshots/n8n/WF19-demo-checkout.png) |
+| WF15 — תיקייה בדרייב | WF19 — דף תשלום |
+| ![WF2 — קליטת לידים](screenshots/n8n/WF2-lead-intake.png) | ![WF3 — מייל קר](screenshots/n8n/WF3-sales-cold-email.png) |
+| WF2 — קליטת לידים | WF3 — מייל קר |
+| ![WF4a — בדיקת תשובות](screenshots/n8n/WF4a-sales-check-replies.png) | ![WF4b — מענה AI](screenshots/n8n/WF4b-sales-ai-reply.png) |
+| WF4a — בדיקת תשובות | WF4b — מענה AI |
+| ![WF18 — טופס צרו קשר](screenshots/n8n/WF18-contact-form.png) | ![WF21 — לידים מהאתר](screenshots/n8n/WF21-shop-leads.png) |
+| WF18 — טופס צרו קשר | WF21 — לידים מהאתר |
+| ![WF6 — FAQ ל-Qdrant](screenshots/n8n/WF6-faq-to-qdrant.png) | ![WF7 — מוצרים ל-Qdrant](screenshots/n8n/WF7-products-to-qdrant.png) |
+| WF6 — FAQ ל-Qdrant | WF7 — מוצרים ל-Qdrant |
 
 ## ה-Workflows
 
